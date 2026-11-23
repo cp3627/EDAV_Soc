@@ -1,7 +1,7 @@
 """Small exploratory analysis of the SkillCorner open data.
 
 Run from the repo root:  python3 eda.py
-Prints summaries to the terminal and saves figures to data/figures/.
+Prints summaries to the terminal and saves figures and tables to outputs/.
 """
 
 from pathlib import Path
@@ -14,7 +14,13 @@ import pandas as pd
 
 from src import opendata as od
 
-FIG_DIR = Path(__file__).resolve().parent / "data" / "figures"
+OUT_DIR = Path(__file__).resolve().parent / "outputs"
+EVENT_TYPE_LABELS = {
+    "passing_option": "Passing options",
+    "player_possession": "Player possessions",
+    "on_ball_engagement": "On-ball engagements (pressing)",
+    "off_ball_run": "Off-ball runs",
+}
 PRESSURE_ORDER = ["no_pressure", "low_pressure", "medium_pressure", "high_pressure", "very_high_pressure"]
 MIN_MATCHES = 5
 
@@ -28,9 +34,9 @@ def section(title: str) -> None:
 
 def save(fig: plt.Figure, name: str) -> None:
     fig.tight_layout()
-    fig.savefig(FIG_DIR / name, dpi=120)
+    fig.savefig(OUT_DIR / name, dpi=120)
     plt.close(fig)
-    print(f"  saved data/figures/{name}")
+    print(f"  saved outputs/{name}")
 
 
 def explore_matches(matches: pd.DataFrame) -> None:
@@ -49,8 +55,12 @@ def explore_events(events: pd.DataFrame) -> None:
     print(events[["match_id", "minute_start", "event_type", "player_name", "team_shortname", "x_start", "y_start"]]
           .head().to_string(index=False))
 
+    counts = (events.event_type.map(EVENT_TYPE_LABELS).value_counts()
+              .rename_axis("Event type").reset_index(name="Count"))
     print("\nEvents by type:")
-    print(events.event_type.value_counts().to_string())
+    print(counts.to_string(index=False))
+    counts.to_csv(OUT_DIR / "event_type_counts.csv", index=False)
+    print("  saved outputs/event_type_counts.csv")
 
     fig, ax = plt.subplots(figsize=(7, 4))
     events.event_type.value_counts().plot.barh(ax=ax, color="tab:blue")
@@ -84,13 +94,6 @@ def explore_events(events: pd.DataFrame) -> None:
            title="Pass completion drops as pressure increases")
     save(fig, "completion_by_pressure.png")
 
-    fig, ax = plt.subplots(figsize=(8, 5.2))
-    hb = ax.hexbin(poss.x_start, poss.y_start, gridsize=30, cmap="viridis", mincnt=1)
-    fig.colorbar(hb, ax=ax, label="Possessions")
-    ax.set(xlabel="x (m)", ylabel="y (m)", title="Where player possessions start (attacking left to right)")
-    ax.set_aspect("equal")
-    save(fig, "possession_start_locations.png")
-
 
 def explore_physical(physical: pd.DataFrame) -> None:
     section(f"PHYSICAL AGGREGATES (players with >= {MIN_MATCHES} matches)")
@@ -121,7 +124,7 @@ def explore_physical(physical: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    FIG_DIR.mkdir(parents=True, exist_ok=True)
+    OUT_DIR.mkdir(exist_ok=True)
 
     matches = od.load_matches()
     events = pd.concat(
