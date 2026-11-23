@@ -34,6 +34,22 @@ tracking = od.load_tracking(1886347)         # one row per frame, nested player/
 positions = od.tracking_to_long(tracking)    # one row per (frame, player); ball has player_id = NA
 ```
 
+### SkillCorner API (NWSL 2025)
+
+`src/skillcorner_api.py` has the same functions as `src/opendata.py` but pulls from the SkillCorner API
+(189 matches from the 2025 NWSL season). Copy `.env.example` to `.env` and fill in the credentials;
+`.env` is git-ignored and must never be committed. Data is cached in `data/skillcorner_api/`.
+
+```bash
+python3 -m src.skillcorner_api                      # list matches
+python3 -m src.skillcorner_api 2044623 --tracking   # one match, including tracking
+```
+
+```python
+from src import skillcorner_api as sc   # drop-in replacement for `from src import opendata as od`
+events = sc.load_dynamic_events(2044623)
+```
+
 Pitch coordinates are in meters with (0, 0) at the center of the pitch. See the
 [upstream README](https://github.com/SkillCorner/opendata#documentation) for column definitions.
 Please credit SkillCorner when using this data.
