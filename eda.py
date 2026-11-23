@@ -22,8 +22,6 @@ EVENT_TYPE_LABELS = {
     "off_ball_run": "Off-ball runs",
 }
 PRESSURE_ORDER = ["no_pressure", "low_pressure", "medium_pressure", "high_pressure", "very_high_pressure"]
-MIN_MATCHES = 5
-
 pd.set_option("display.width", 160)
 pd.set_option("display.max_columns", 12)
 
@@ -95,34 +93,6 @@ def explore_events(events: pd.DataFrame) -> None:
     save(fig, "completion_by_pressure.png")
 
 
-def explore_physical(physical: pd.DataFrame) -> None:
-    section(f"PHYSICAL AGGREGATES (players with >= {MIN_MATCHES} matches)")
-    regulars = physical[physical.count_match >= MIN_MATCHES]
-    print(f"{len(regulars)} of {len(physical)} player rows\n")
-
-    metrics = {
-        "psv99": "top speed (km/h)",
-        "total_metersperminute_full_all": "m/min",
-        "sprint_count_full_all": "sprints/match",
-        "hi_distance_full_all": "high-intensity m/match",
-    }
-    by_position = regulars.groupby("position_group")[list(metrics)].median().round(1)
-    by_position.columns = list(metrics.values())
-    print("Median per position group:")
-    print(by_position.sort_values("top speed (km/h)", ascending=False).to_string())
-
-    print("\nFastest players (psv99):")
-    print(regulars.nlargest(5, "psv99")[["player_short_name", "team_name", "position_group", "count_match", "psv99"]]
-          .to_string(index=False))
-
-    order = regulars.groupby("position_group").psv99.median().sort_values().index
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.boxplot([regulars.loc[regulars.position_group == g, "psv99"] for g in order], vert=False)
-    ax.set_yticks(range(1, len(order) + 1), order)
-    ax.set(xlabel="psv99 top speed (km/h)", title="Top speed by position")
-    save(fig, "top_speed_by_position.png")
-
-
 def main() -> None:
     OUT_DIR.mkdir(exist_ok=True)
 
@@ -130,11 +100,9 @@ def main() -> None:
     events = pd.concat(
         [od.load_dynamic_events(m).assign(match_id=m) for m in matches.id], ignore_index=True
     )
-    physical = od.load_aggregates("physical")
 
     explore_matches(matches)
     explore_events(events)
-    explore_physical(physical)
 
 
 if __name__ == "__main__":
