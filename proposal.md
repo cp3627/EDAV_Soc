@@ -39,6 +39,8 @@ There are 94,361 dynamic events across the 20 matches:
 | On-ball engagements (pressing) | 17,445 |
 | Off-ball runs                  |  9,898 |
 
+![Dynamic events by type](figures/event_types.png)
+
 Pressure clearly matters for the attacking team. Pass completion falls steadily as pressure on the passer
 increases:
 
@@ -49,6 +51,8 @@ increases:
 | Medium             |  3,754 |      82.3% |
 | High               |  2,368 |      72.4% |
 | Very high          |    288 |      67.0% |
+
+![Pass completion by pressure on the passer](figures/completion_by_pressure.png)
 
 However, a press seldom wins the ball straight away. Here is how the pressed player's possession ends,
 by engagement type:
