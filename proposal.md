@@ -26,7 +26,6 @@ A-League with:
   22 players and the ball, with a flag for whether each player was detected on camera or extrapolated.
 - **Dynamic events.** These include SkillCorner's on-ball engagements, labeled `pressing`, `pressure`,
   `counter_press`, `recovery_press` or `other`, along with player possessions and passing options.
-- **Season player aggregates**, including each player's top speed (`psv99`).
 
 ### Exploratory findings
 
@@ -99,7 +98,8 @@ For each frame in a pressing episode, we build a bipartite graph \(X \to Y\):
 - \(Y\): attackers within \(R\) of the ball, including the ball carrier.
 - Edge cost \(c_{ij}\): the **time-to-intercept** for defender \(i\) to reach attacker \(j\). We will
   base this on their distance, the defender's current velocity (from smoothed frame-to-frame
-  differences) and her top speed (`psv99`), plus a short reaction time.
+  differences) and an assumed maximum speed that is the same for every defender (for example
+  7 m/s), plus a short reaction time. We do not use player-specific physical data.
 - Each defender and each attacker has capacity 1.
 
 We solve min-cost max flow once per frame to get **who guards whom**. A near-ball attacker is **free** if
