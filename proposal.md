@@ -2,7 +2,7 @@
 
 **Using bipartite min-cost max flow to model optimal defensive coordination versus risk**
 
-Project proposal — Morgan Mayer
+Project proposal — Morgan Mayer, Christan Asimou, Cole Pridgen
 
 ## 1. Question
 
