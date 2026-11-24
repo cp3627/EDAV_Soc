@@ -196,6 +196,8 @@ def main() -> None:
             download_match(match_id, tracking=args.tracking)
         except DataUnavailable as err:
             print(f"  skipped: {err}")
+        except HTTPStatusError as err:
+            print(f"  server error {err.status_code}, rerun later to retry")
 
     print(f"\n{len(matches)} matches in competition edition {args.competition_edition}. Most recent:")
     print(matches[["id", "date_time", "home_team_short_name", "away_team_short_name"]].tail(10).to_string(index=False))

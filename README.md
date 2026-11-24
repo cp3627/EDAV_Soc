@@ -20,7 +20,20 @@ python3 -m src.skillcorner_api                      # list matches
 python3 -m src.skillcorner_api 2044623 --tracking   # one match, including tracking (~80 MB)
 python3 -m src.skillcorner_api --all                # every match without tracking
 python3 eda.py                                      # exploratory analysis -> outputs/
+python3 eda.py --cached-only                        # same, but only on matches already downloaded
 ```
+
+### Partial vs. full download
+
+The project proposal's exploratory analysis (and the files in `outputs/`) used a **partial
+download**: 89 of the 189 matches, run with `python3 eda.py --cached-only`.
+
+**For the full project, use the full download.** Run `python3 -m src.skillcorner_api --all` once to
+fetch dynamic events for every match, then run analyses without `--cached-only`. It takes roughly 7
+seconds per match and can be stopped and resumed, since already-downloaded files are skipped. Matches
+SkillCorner doesn't serve (low tracking quality or not yet processed) are recorded with a
+`.unavailable` file and skipped; delete those files to retry them. Server errors (HTTP 500) are
+temporary, so rerun the command later to fill the gaps.
 
 From Python (run from the repo root):
 
