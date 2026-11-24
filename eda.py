@@ -1,9 +1,10 @@
-"""Small exploratory analysis of the SkillCorner open data.
+"""Small exploratory analysis of SkillCorner data for the 2025 NWSL season (via the API).
 
-Run from the repo root:  python3 eda.py
+Run from the repo root:  python3 eda.py [--cached-only]
 Prints summaries to the terminal and saves figures and tables to outputs/.
 """
 
+import argparse
 from pathlib import Path
 
 import matplotlib
@@ -12,7 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from src import opendata as od
+from src import skillcorner_api as sc
 
 OUT_DIR = Path(__file__).resolve().parent / "outputs"
 EVENT_TYPE_LABELS = {
@@ -22,8 +23,6 @@ EVENT_TYPE_LABELS = {
     "off_ball_run": "Off-ball runs",
 }
 PRESSURE_ORDER = ["no_pressure", "low_pressure", "medium_pressure", "high_pressure", "very_high_pressure"]
-MIN_MATCHES = 5
-
 pd.set_option("display.width", 160)
 pd.set_option("display.max_columns", 12)
 
@@ -63,9 +62,11 @@ def explore_events(events: pd.DataFrame) -> None:
     print("  saved outputs/event_type_counts.csv")
 
     fig, ax = plt.subplots(figsize=(7, 4))
-    events.event_type.value_counts().plot.barh(ax=ax, color="tab:blue")
+    ax.barh(counts["Event type"], counts["Count"], color="tab:blue")
     ax.invert_yaxis()
-    ax.set(xlabel="Number of events", ylabel="", title="Dynamic events by type (20 matches)")
+    ax.xaxis.set_major_formatter(lambda x, _: f"{x / 1000:,.0f}k")
+    ax.set(xlabel="Number of events", ylabel="",
+           title=f"Dynamic events by type ({events.match_id.nunique()} matches)")
     save(fig, "event_types.png")
 
     poss = events[events.event_type == "player_possession"]
@@ -95,46 +96,28 @@ def explore_events(events: pd.DataFrame) -> None:
     save(fig, "completion_by_pressure.png")
 
 
-def explore_physical(physical: pd.DataFrame) -> None:
-    section(f"PHYSICAL AGGREGATES (players with >= {MIN_MATCHES} matches)")
-    regulars = physical[physical.count_match >= MIN_MATCHES]
-    print(f"{len(regulars)} of {len(physical)} player rows\n")
-
-    metrics = {
-        "psv99": "top speed (km/h)",
-        "total_metersperminute_full_all": "m/min",
-        "sprint_count_full_all": "sprints/match",
-        "hi_distance_full_all": "high-intensity m/match",
-    }
-    by_position = regulars.groupby("position_group")[list(metrics)].median().round(1)
-    by_position.columns = list(metrics.values())
-    print("Median per position group:")
-    print(by_position.sort_values("top speed (km/h)", ascending=False).to_string())
-
-    print("\nFastest players (psv99):")
-    print(regulars.nlargest(5, "psv99")[["player_short_name", "team_name", "position_group", "count_match", "psv99"]]
-          .to_string(index=False))
-
-    order = regulars.groupby("position_group").psv99.median().sort_values().index
-    fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.boxplot([regulars.loc[regulars.position_group == g, "psv99"] for g in order], vert=False)
-    ax.set_yticks(range(1, len(order) + 1), order)
-    ax.set(xlabel="psv99 top speed (km/h)", title="Top speed by position")
-    save(fig, "top_speed_by_position.png")
-
-
 def main() -> None:
     OUT_DIR.mkdir(exist_ok=True)
 
-    matches = od.load_matches()
-    events = pd.concat(
-        [od.load_dynamic_events(m).assign(match_id=m) for m in matches.id], ignore_index=True
-    )
-    physical = od.load_aggregates("physical")
+    parser = argparse.ArgumentParser(description="Exploratory analysis of the NWSL 2025 SkillCorner data.")
+    parser.add_argument("--cached-only", action="store_true",
+                        help="only use matches whose dynamic events are already downloaded")
+    args = parser.parse_args()
 
-    explore_matches(matches)
+    matches = sc.load_matches()
+    ids = sc.cached_match_ids() if args.cached_only else matches.id.tolist()
+    frames, unavailable = [], []
+    for match_id in ids:
+        try:
+            frames.append(sc.load_dynamic_events(match_id).assign(match_id=match_id))
+        except sc.DataUnavailable:
+            unavailable.append(match_id)
+    events = pd.concat(frames, ignore_index=True)
+    print(f"Using dynamic events for {len(frames)} of {len(matches)} matches "
+          f"({len(unavailable)} unavailable from SkillCorner)")
+
+    explore_matches(matches[matches.id.isin(events.match_id.unique())])
     explore_events(events)
-    explore_physical(physical)
 
 
 if __name__ == "__main__":
