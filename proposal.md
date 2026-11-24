@@ -20,9 +20,16 @@ want to measure this directly from tracking data:
 ## 2. Data
 
 We use SkillCorner data from the **2025 NWSL season**, accessed through the SkillCorner API (189
-matches). Dynamic events are available for most matches; SkillCorner withholds them for a few matches
-where tracking quality is below their standard. The exploratory analysis below covers the 89 matches
-downloaded so far. The data includes:
+matches). SkillCorner withholds dynamic events for some matches, either because tracking quality is
+below their standard or because the match hasn't been processed yet.
+
+**Scope of this proposal.** The exploratory analysis below uses only a partial download: **89 of the
+189 matches**, mostly from March to early August 2025, plus the championship final. Another 11 matches
+had no dynamic events available, and the remaining matches have not been downloaded yet. The numbers
+below are therefore preliminary. **The full project will use the complete download of every available
+match in the season.**
+
+The data includes:
 
 - **Broadcast tracking data** at 10 frames per second. It gives x and y positions in meters for all
   22 players and the ball, with a flag for whether each player was detected on camera or extrapolated.
@@ -31,7 +38,7 @@ downloaded so far. The data includes:
 
 ### Exploratory findings
 
-There are 385,005 dynamic events across the 89 matches:
+There are 385,005 dynamic events across the 89 downloaded matches:
 
 | Event type                     | Count   |
 |--------------------------------|--------:|
@@ -146,6 +153,6 @@ additional labels.
 - Extrapolated positions add noise away from the ball.
 - Time-to-intercept depends on modeling choices.
 - Tracking files are large, about 80 MB per match (roughly 15 GB for the full season), so we will
-  process matches one at a time and may work with a subset.
+  download every match's events once and process tracking one match at a time.
 - SkillCorner withholds dynamic events for some matches because of tracking quality, so a few matches
   cannot be analyzed.
