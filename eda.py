@@ -64,6 +64,7 @@ def explore_events(events: pd.DataFrame) -> None:
     fig, ax = plt.subplots(figsize=(7, 4))
     ax.barh(counts["Event type"], counts["Count"], color="tab:blue")
     ax.invert_yaxis()
+    ax.xaxis.set_major_formatter(lambda x, _: f"{x / 1000:,.0f}k")
     ax.set(xlabel="Number of events", ylabel="",
            title=f"Dynamic events by type ({events.match_id.nunique()} matches)")
     save(fig, "event_types.png")
