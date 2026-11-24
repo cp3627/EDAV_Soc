@@ -1,9 +1,10 @@
-"""Small exploratory analysis of the SkillCorner open data.
+"""Small exploratory analysis of SkillCorner data for the 2025 NWSL season (via the API).
 
-Run from the repo root:  python3 eda.py
+Run from the repo root:  python3 eda.py [--cached-only]
 Prints summaries to the terminal and saves figures and tables to outputs/.
 """
 
+import argparse
 from pathlib import Path
 
 import matplotlib
@@ -12,7 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from src import opendata as od
+from src import skillcorner_api as sc
 
 OUT_DIR = Path(__file__).resolve().parent / "outputs"
 EVENT_TYPE_LABELS = {
@@ -61,9 +62,10 @@ def explore_events(events: pd.DataFrame) -> None:
     print("  saved outputs/event_type_counts.csv")
 
     fig, ax = plt.subplots(figsize=(7, 4))
-    events.event_type.value_counts().plot.barh(ax=ax, color="tab:blue")
+    ax.barh(counts["Event type"], counts["Count"], color="tab:blue")
     ax.invert_yaxis()
-    ax.set(xlabel="Number of events", ylabel="", title="Dynamic events by type (20 matches)")
+    ax.set(xlabel="Number of events", ylabel="",
+           title=f"Dynamic events by type ({events.match_id.nunique()} matches)")
     save(fig, "event_types.png")
 
     poss = events[events.event_type == "player_possession"]
@@ -96,12 +98,24 @@ def explore_events(events: pd.DataFrame) -> None:
 def main() -> None:
     OUT_DIR.mkdir(exist_ok=True)
 
-    matches = od.load_matches()
-    events = pd.concat(
-        [od.load_dynamic_events(m).assign(match_id=m) for m in matches.id], ignore_index=True
-    )
+    parser = argparse.ArgumentParser(description="Exploratory analysis of the NWSL 2025 SkillCorner data.")
+    parser.add_argument("--cached-only", action="store_true",
+                        help="only use matches whose dynamic events are already downloaded")
+    args = parser.parse_args()
 
-    explore_matches(matches)
+    matches = sc.load_matches()
+    ids = sc.cached_match_ids() if args.cached_only else matches.id.tolist()
+    frames, unavailable = [], []
+    for match_id in ids:
+        try:
+            frames.append(sc.load_dynamic_events(match_id).assign(match_id=match_id))
+        except sc.DataUnavailable:
+            unavailable.append(match_id)
+    events = pd.concat(frames, ignore_index=True)
+    print(f"Using dynamic events for {len(frames)} of {len(matches)} matches "
+          f"({len(unavailable)} unavailable from SkillCorner)")
+
+    explore_matches(matches[matches.id.isin(events.match_id.unique())])
     explore_events(events)
 
 

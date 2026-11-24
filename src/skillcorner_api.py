@@ -1,7 +1,6 @@
-"""Load SkillCorner data through the official API client (`pip install skillcorner`).
+"""Load SkillCorner data (2025 NWSL season) through the official API client (`pip install skillcorner`).
 
-Mirrors src/opendata.py: same function names and return formats, so analysis code can switch
-sources by changing the import. Files are cached under data/skillcorner_api/ in the same layout.
+Files are cached under data/skillcorner_api/ on first use.
 
 Credentials are read from a .env file in the repo root (git-ignored):
     SKILLCORNER_USERNAME=...
@@ -21,10 +20,8 @@ from pathlib import Path
 
 import pandas as pd
 from dotenv import load_dotenv
+from fitrequest.errors import HTTPStatusError
 from skillcorner.client import SkillcornerClient
-
-from src.opendata import tracking_to_long  # noqa: F401  (re-exported so both modules share an API)
-
 DEFAULT_COMPETITION_EDITION = 1093  # USA - NWSL - 2025
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "skillcorner_api"
 
@@ -36,14 +33,31 @@ def client() -> SkillcornerClient:
     return SkillcornerClient(username=os.environ["SKILLCORNER_USERNAME"], password=os.environ["SKILLCORNER_PASSWORD"])
 
 
+class DataUnavailable(Exception):
+    """SkillCorner doesn't serve this file: tracking quality is below their standard (400)
+    or the match hasn't been processed (404). Delete the .unavailable marker to retry."""
+
+
 def _cached(rel_path: str, download) -> Path:
-    """Return data/skillcorner_api/<rel_path>, calling download(path) first if it isn't cached."""
+    """Return data/skillcorner_api/<rel_path>, calling download(path) first if it isn't cached.
+
+    A 400/404 response is remembered in a .unavailable marker file so it isn't requested again.
+    """
     dest = CACHE_DIR / rel_path
+    marker = dest.with_name(dest.name + ".unavailable")
+    if marker.exists():
+        raise DataUnavailable(marker.read_text())
     if not dest.exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
         print(f"Downloading {rel_path}")
         tmp = dest.with_suffix(dest.suffix + ".part")
-        download(tmp)
+        try:
+            download(tmp)
+        except HTTPStatusError as err:
+            if err.status_code not in (400, 404):
+                raise
+            marker.write_text(f"{rel_path}: {err.content.decode(errors='replace')}")
+            raise DataUnavailable(marker.read_text()) from err
         tmp.rename(dest)
     return dest
 
@@ -77,6 +91,12 @@ def load_matches(competition_edition: int = DEFAULT_COMPETITION_EDITION) -> pd.D
 
 def match_ids(competition_edition: int = DEFAULT_COMPETITION_EDITION) -> list[int]:
     return load_matches(competition_edition)["id"].tolist()
+
+
+def cached_match_ids(competition_edition: int = DEFAULT_COMPETITION_EDITION) -> list[int]:
+    """Match ids whose dynamic events are already downloaded (no API calls for events)."""
+    return [m for m in match_ids(competition_edition)
+            if (CACHE_DIR / _match_path(m, "dynamic_events.csv")).exists()]
 
 
 def load_match_info(match_id: int) -> dict:
@@ -124,6 +144,30 @@ def load_tracking(match_id: int) -> pd.DataFrame:
     return tracking
 
 
+def tracking_to_long(tracking: pd.DataFrame) -> pd.DataFrame:
+    """Flatten tracking to one row per (frame, player), plus ball rows with player_id = NA.
+
+    Coordinates are in meters with (0, 0) at the center of the pitch.
+    """
+    frame_cols = ["frame", "timestamp", "period"]
+    players = tracking[frame_cols + ["player_data"]].explode("player_data").dropna(subset=["player_data"])
+    players = pd.concat(
+        [players[frame_cols].reset_index(drop=True), pd.json_normalize(players["player_data"].tolist())],
+        axis=1,
+    )
+
+    ball = tracking[frame_cols + ["ball_data"]].dropna(subset=["ball_data"])
+    ball = pd.concat(
+        [ball[frame_cols].reset_index(drop=True), pd.json_normalize(ball["ball_data"].tolist())],
+        axis=1,
+    )
+    ball["player_id"] = pd.NA
+
+    long = pd.concat([players, ball], ignore_index=True).dropna(subset=["x", "y"])
+    long["player_id"] = long["player_id"].astype("Int64")
+    return long.sort_values(["frame", "player_id"], na_position="last").reset_index(drop=True)
+
+
 def download_match(match_id: int, tracking: bool = False) -> None:
     load_match_info(match_id)
     load_dynamic_events(match_id)
@@ -148,7 +192,10 @@ def main() -> None:
     ids = matches["id"].tolist() if args.all else args.match_ids
     for i, match_id in enumerate(ids, 1):
         print(f"[{i}/{len(ids)}] match {match_id}")
-        download_match(match_id, tracking=args.tracking)
+        try:
+            download_match(match_id, tracking=args.tracking)
+        except DataUnavailable as err:
+            print(f"  skipped: {err}")
 
     print(f"\n{len(matches)} matches in competition edition {args.competition_edition}. Most recent:")
     print(matches[["id", "date_time", "home_team_short_name", "away_team_short_name"]].tail(10).to_string(index=False))

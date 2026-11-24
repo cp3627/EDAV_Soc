@@ -4,52 +4,37 @@ Exploratory data analysis and visualization of soccer data.
 
 ## Data
 
-We use [SkillCorner Open Data](https://github.com/SkillCorner/opendata): 20 matches from the 2024/25
-Australian A-League with broadcast tracking data (10 fps), dynamic events, phases of play, and
-season-level player aggregates (physical, off-ball runs, passing).
+All data comes from the SkillCorner API: 189 matches from the 2025 NWSL season (competition edition
+1093) with broadcast tracking data (10 fps), dynamic events, and phases of play.
 
-Data isn't committed to this repo. `src/opendata.py` downloads files on first use and caches them in
-`data/opendata/` (git-ignored).
+Credentials: copy `.env.example` to `.env` and fill in the username and password. `.env` is
+git-ignored and must never be committed.
+
+Data isn't committed to this repo. `src/skillcorner_api.py` downloads files on first use and caches
+them in `data/skillcorner_api/` (git-ignored).
 
 ```bash
 pip3 install -r requirements.txt
 
-python3 -m src.opendata                      # match list + season aggregates
-python3 -m src.opendata 1886347 --tracking   # one match, including tracking (~90 MB)
-python3 -m src.opendata --all                # every match without tracking
+python3 -m src.skillcorner_api                      # list matches
+python3 -m src.skillcorner_api 2044623 --tracking   # one match, including tracking (~80 MB)
+python3 -m src.skillcorner_api --all                # every match without tracking
+python3 eda.py                                      # exploratory analysis -> outputs/
 ```
 
 From Python (run from the repo root):
 
 ```python
-from src import opendata as od
+from src import skillcorner_api as sc
 
-matches = od.load_matches()                  # match ids, dates, teams
-events = od.load_dynamic_events(1886347)     # one row per event
-phases = od.load_phases_of_play(1886347)
-info = od.load_match_info(1886347)           # lineups, pitch size, referees
-physical = od.load_aggregates("physical")    # also "obr", "passing"
+matches = sc.load_matches()                  # match ids, dates, teams
+events = sc.load_dynamic_events(2044623)     # one row per event
+phases = sc.load_phases_of_play(2044623)
+info = sc.load_match_info(2044623)           # lineups, pitch size, referees
 
-tracking = od.load_tracking(1886347)         # one row per frame, nested player/ball data
-positions = od.tracking_to_long(tracking)    # one row per (frame, player); ball has player_id = NA
+tracking = sc.load_tracking(2044623)         # one row per frame, nested player/ball data
+positions = sc.tracking_to_long(tracking)    # one row per (frame, player); ball has player_id = NA
 ```
 
-### SkillCorner API (NWSL 2025)
-
-`src/skillcorner_api.py` has the same functions as `src/opendata.py` but pulls from the SkillCorner API
-(189 matches from the 2025 NWSL season). Copy `.env.example` to `.env` and fill in the credentials;
-`.env` is git-ignored and must never be committed. Data is cached in `data/skillcorner_api/`.
-
-```bash
-python3 -m src.skillcorner_api                      # list matches
-python3 -m src.skillcorner_api 2044623 --tracking   # one match, including tracking
-```
-
-```python
-from src import skillcorner_api as sc   # drop-in replacement for `from src import opendata as od`
-events = sc.load_dynamic_events(2044623)
-```
-
-Pitch coordinates are in meters with (0, 0) at the center of the pitch. See the
-[upstream README](https://github.com/SkillCorner/opendata#documentation) for column definitions.
-Please credit SkillCorner when using this data.
+Pitch coordinates are in meters with (0, 0) at the center of the pitch. Column definitions are in
+SkillCorner's [Dynamic Events CSV specification](https://26560301.fs1.hubspotusercontent-eu1.net/hubfs/26560301/Guides/Dynamic%20Events/20250216%20-%20Dynamic%20Events%20CSV%20Specifications.pdf).
