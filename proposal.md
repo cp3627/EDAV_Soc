@@ -19,8 +19,10 @@ want to measure this directly from tracking data:
 
 ## 2. Data
 
-We use [SkillCorner Open Data](https://github.com/SkillCorner/opendata): 20 matches from the 2024/25
-A-League with:
+We use SkillCorner data from the **2025 NWSL season**, accessed through the SkillCorner API (189
+matches). Dynamic events are available for most matches; SkillCorner withholds them for a few matches
+where tracking quality is below their standard. The exploratory analysis below covers the 89 matches
+downloaded so far. The data includes:
 
 - **Broadcast tracking data** at 10 frames per second. It gives x and y positions in meters for all
   22 players and the ball, with a flag for whether each player was detected on camera or extrapolated.
@@ -29,14 +31,14 @@ A-League with:
 
 ### Exploratory findings
 
-There are 94,361 dynamic events across the 20 matches:
+There are 385,005 dynamic events across the 89 matches:
 
-| Event type                     | Count  |
-|--------------------------------|-------:|
-| Passing options                | 48,308 |
-| Player possessions             | 18,710 |
-| On-ball engagements (pressing) | 17,445 |
-| Off-ball runs                  |  9,898 |
+| Event type                     | Count   |
+|--------------------------------|--------:|
+| Passing options                | 201,646 |
+| Player possessions             |  75,753 |
+| On-ball engagements (pressing) |  73,844 |
+| Off-ball runs                  |  33,762 |
 
 ![Dynamic events by type](figures/event_types.png)
 
@@ -45,11 +47,11 @@ increases:
 
 | Pressure on passer | Passes | Completion |
 |--------------------|-------:|-----------:|
-| None               |  4,623 |      93.4% |
-| Low                |  3,268 |      89.6% |
-| Medium             |  3,754 |      82.3% |
-| High               |  2,368 |      72.4% |
-| Very high          |    288 |      67.0% |
+| None               | 17,246 |      92.0% |
+| Low                | 11,876 |      86.6% |
+| Medium             | 15,638 |      78.4% |
+| High               | 10,992 |      72.5% |
+| Very high          |  1,667 |      65.4% |
 
 ![Pass completion by pressure on the passer](figures/completion_by_pressure.png)
 
@@ -58,31 +60,34 @@ by engagement type:
 
 | Engagement subtype | Count | Ends in pass | Ends in loss | Share in middle or attacking third |
 |--------------------|------:|-------------:|-------------:|-----------------------------------:|
-| `pressing`         | 3,847 |        93.4% |         5.1% |                                98% |
-| `pressure`         | 4,636 |        78.3% |        13.6% |                                42% |
-| `counter_press`    | 1,627 |        91.0% |         7.6% |                                98% |
-| `recovery_press`   | 4,084 |        69.4% |        21.3% |                                60% |
-| All possessions    |18,710 |        85.9% |         7.9% |                                  — |
+| `pressing`         | 14,697 |       92.0% |         6.5% |                                98% |
+| `pressure`         | 18,545 |       77.0% |        14.4% |                                47% |
+| `counter_press`    |  7,531 |       91.9% |         7.0% |                                98% |
+| `recovery_press`   | 16,448 |       69.9% |        20.7% |                                64% |
+| `other`            | 16,623 |       70.6% |        17.5% |                                55% |
+| All possessions    | 75,753 |       84.6% |         8.9% |                                  — |
 
-High `pressing` engagements end in a pass 93% of the time. This means a press's success depends mostly on
+`pressing` engagements end in a pass 92% of the time. This means a press's success depends mostly on
 where that pass goes: back into a covered player, or out to a free one. Possession outcomes alone can't
-answer that, which is why we want to model coverage from the tracking data. SkillCorner also links
-engagements into **pressing chains**, with 1,567 chains across the 20 matches, or about 78 per match. We
-can use these chains to define team-level pressing episodes.
+answer that, which is why we want to model coverage from the tracking data. The location column follows
+from SkillCorner's definitions rather than from team behavior: an engagement only counts as `pressing`
+inside a **pressing chain**, and chains only occur in the build-up, direct and create phases of play.
+There are 6,542 pressing chains across the 89 matches, or about 74 per match. We can use these chains
+to define team-level pressing episodes.
 
-The tracking data is good enough near the ball. In one match we checked (Auckland FC vs Newcastle,
-59,061 frames), all 22 players are present in every frame. Overall, only 59% of player positions are
-camera-detected rather than extrapolated, but the detected share is **86% within 10 m of the ball** and
-78% between 10 and 20 m. On average 9.3 players are within 20 m of the ball. We therefore restrict the
-model to near-ball players, where the data is most reliable.
+The tracking data is good enough near the ball. In one match we checked (Washington vs Gotham, the 2025
+NWSL Championship, 60,767 frames), all 22 players are present in every frame. Overall, only 60% of
+player positions are camera-detected rather than extrapolated, but the detected share is **87% within
+10 m of the ball** and 80% between 10 and 20 m. On average 10.1 players are within 20 m of the ball. We
+therefore restrict the model to near-ball players, where the data is most reliable.
 
 ## 3. Method
 
 ### Defining pressing
 
 - **Pressing episode (team level).** This is a stretch of the opponent's possession in which SkillCorner's
-  on-ball engagement data records a `pressing` or `pressure` event. Pressing chains link consecutive
-  engagements. The possession data gives each episode a start, an end and an outcome.
+  on-ball engagement data records a `pressing` or `pressure` event. Pressing chains link engagements
+  on player possessions within 4 seconds of each other. The possession data gives each episode a start, an end and an outcome.
 - **A press (player level).** A defender presses when her assignment in the min-cost flow solution
   switches from her own attacker to the ball carrier (the *jump*) and she is moving toward the carrier.
   - *Marking* means staying close to the assigned attacker. The line between them is short but not
@@ -140,6 +145,7 @@ additional labels.
 
 - Extrapolated positions add noise away from the ball.
 - Time-to-intercept depends on modeling choices.
-- Tracking files are large, about 90 MB per match, so we will process matches one at a time.
-- With only 20 matches, team-level comparisons will be noisy. Auckland FC appears in 7 matches and
-  Newcastle in 1.
+- Tracking files are large, about 80 MB per match (roughly 15 GB for the full season), so we will
+  process matches one at a time and may work with a subset.
+- SkillCorner withholds dynamic events for some matches because of tracking quality, so a few matches
+  cannot be analyzed.
