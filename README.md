@@ -11,14 +11,18 @@ Credentials: copy `.env.example` to `.env` and fill in the username and password
 git-ignored and must never be committed.
 
 Data isn't committed to this repo. `src/skillcorner_api.py` downloads files on first use and caches
-them in `data/skillcorner_api/` (git-ignored).
+them in `data/skillcorner_api/` (git-ignored). Files are saved gzip-compressed (`.csv.gz`, `.jsonl.gz`,
+`.json.gz`), which cuts tracking from about 86 MB to 8 MB per match, so the full season is about 1.6 GB.
+Always load data through the `load_*` functions, which read both compressed files and ones downloaded
+before compression was added.
 
 ```bash
 pip3 install -r requirements.txt
 
 python3 -m src.skillcorner_api                      # list matches
-python3 -m src.skillcorner_api 2044623 --tracking   # one match, including tracking (~80 MB)
+python3 -m src.skillcorner_api 2044623 --tracking   # one match, including tracking (~8 MB compressed)
 python3 -m src.skillcorner_api --all                # every match without tracking
+python3 -m src.skillcorner_api --compress-existing  # gzip files downloaded before compression
 python3 eda.py                                      # exploratory analysis -> outputs/
 python3 eda.py --cached-only                        # same, but only on matches already downloaded
 ```
