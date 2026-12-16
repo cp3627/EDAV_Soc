@@ -1,6 +1,6 @@
-"""Small exploratory analysis of SkillCorner data for the 2025 NWSL season (via the API).
+"""Small exploratory analysis of SkillCorner data for the 2025 NWSL season, read from the shared data zip.
 
-Run from the repo root:  python3 eda.py [--cached-only]
+Run from the repo root:  python3 eda.py
 Prints summaries to the terminal and saves figures and tables to outputs/.
 """
 
@@ -13,7 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from src import skillcorner_api as sc
+from src import skillcorner_data as sc
 
 OUT_DIR = Path(__file__).resolve().parent / "outputs"
 EVENT_TYPE_LABELS = {
@@ -99,22 +99,20 @@ def explore_events(events: pd.DataFrame) -> None:
 def main() -> None:
     OUT_DIR.mkdir(exist_ok=True)
 
-    parser = argparse.ArgumentParser(description="Exploratory analysis of the NWSL 2025 SkillCorner data.")
-    parser.add_argument("--cached-only", action="store_true",
-                        help="only use matches whose dynamic events are already downloaded")
-    args = parser.parse_args()
+    argparse.ArgumentParser(description="Exploratory analysis of the NWSL 2025 SkillCorner data.").parse_args()
 
     matches = sc.load_matches()
-    ids = sc.cached_match_ids() if args.cached_only else matches.id.tolist()
-    frames, unavailable = [], []
-    for match_id in ids:
+    frames, unavailable, missing = [], [], []
+    for match_id in matches.id:
         try:
             frames.append(sc.load_dynamic_events(match_id).assign(match_id=match_id))
         except sc.DataUnavailable:
             unavailable.append(match_id)
+        except sc.DataMissing:
+            missing.append(match_id)
     events = pd.concat(frames, ignore_index=True)
     print(f"Using dynamic events for {len(frames)} of {len(matches)} matches "
-          f"({len(unavailable)} unavailable from SkillCorner)")
+          f"({len(unavailable)} unavailable from SkillCorner, {len(missing)} not in the zip: {missing})")
 
     explore_matches(matches[matches.id.isin(events.match_id.unique())])
     explore_events(events)
