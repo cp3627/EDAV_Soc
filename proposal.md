@@ -8,7 +8,8 @@ Project proposal — Morgan Mayer, Christian Asimou, Cole Pridgen
 
 When a team presses, one defender leaves her player to close down the ball, and the rest of the team has to
 cover behind her. Pressing works when that cover happens and fails when it leaves an attacker free. We
-want to measure this directly from tracking data:
+study **team pressing**: presses linked into what SkillCorner calls a pressing chain, not one defender
+putting pressure on the ball alone. We want to measure this directly from tracking data:
 
 1. At any moment, how well are the defenders near the ball **coordinated**? In other words, how many nearby
    attackers have someone who can reach them in time?
@@ -92,9 +93,15 @@ therefore restrict the model to near-ball players, where the data is most reliab
 
 ### Defining pressing
 
-- **Pressing episode (team level).** This is a stretch of the opponent's possession in which SkillCorner's
-  on-ball engagement data records a `pressing` or `pressure` event. Pressing chains link engagements
-  on player possessions within 4 seconds of each other. The possession data gives each episode a start, an end and an outcome.
+- **Pressing episode (team level).** This is one SkillCorner pressing chain: engagements with
+  `pressing_chain` set to true, grouped by `pressing_chain_index`. By SkillCorner's definition, a chain
+  needs at least two player possessions within 4 seconds of each other, each engaged by a `pressing`,
+  `counter_press` or `recovery_press`. Chains only occur in the build-up, direct and create phases, and
+  a fast break (a carry of at least 15 m that ends with fewer than 8 defenders ahead) ends one. We do not
+  use `pressure` engagements to define episodes, because SkillCorner defines `pressure` as a single
+  defender acting outside a chain. Each episode's start and end come from its engagements' frames, and
+  its outcome from `pressing_chain_end_type`: `regain`, `disruption`, or none if the attacking team kept
+  the ball.
 - **A press (player level).** A defender presses when her assignment in the min-cost flow solution
   switches from her own attacker to the ball carrier (the *jump*) and she is moving toward the carrier.
   - *Marking* means staying close to the assigned attacker. The line between them is short but not
@@ -131,7 +138,8 @@ ball carrier.
 
 ### Linking to outcomes
 
-For each pressing episode, we compare outcomes that favor the defense (turnover, forced backward pass)
+For each pressing episode, we compare outcomes that favor the defense (a `regain` or `disruption` at
+the end of the chain, or a forced backward pass)
 with outcomes that favor the attack (the ball reaching a free player, or progressing past the press).
 We will test whether coordination, risk and the share of "smart" jumps predict these outcomes. We can
 use SkillCorner's engagement flags, such as `force_backward` and `beaten_by_possession`, as
@@ -143,8 +151,14 @@ additional labels.
    the engagement event frames.
 2. **Model.** Implement the per-frame matching and calibrate \(R\) and \(\tau\). Each graph has only about
    5 players per side, so solving it every frame is cheap.
-3. **Validate.** Check that inferred jumps line up with SkillCorner's `pressing` engagement labels and
-   their timing.
+3. **Validate.**
+   - Check that inferred jumps line up with SkillCorner's active engagements (`pressing`, `pressure` and
+     `recovery_press`) and their timing. `pressing` and `pressure` are the same physical action and
+     differ only in whether they are part of a chain, so a real jump can carry either label. We leave out
+     `other`, which SkillCorner uses when the defender is not actively pressing.
+   - Check the free-player measure against SkillCorner's `difficult_pass_target` flag, which marks
+     passing options with under 65% predicted pass completion. Attackers the model marks as free
+     should mostly not be difficult pass targets.
 4. **Analyze and visualize.** Show coordination and risk over time within episodes, compare teams and
    players, and model outcomes.
 
