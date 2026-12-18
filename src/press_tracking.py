@@ -36,13 +36,17 @@ def load_frames(match_id: int, wanted: set[int]) -> dict[int, Frame]:
     with sc._open(sc.match_path(match_id, "tracking_extrapolated.jsonl")) as fh:
         for line in fh:
             # cheap pre-check on the frame number before parsing the whole line
-            head = line[:24].decode()
-            f = int(head.split(":", 1)[1].split(",", 1)[0])
+            row = None
+            if line.startswith(b'{"frame":'):
+                f = int(line[9:24].split(b",", 1)[0])
+            else:  # other key order: parse the whole line
+                row = json.loads(line)
+                f = row["frame"]
             if f > last:
                 break
             if f not in need:
                 continue
-            row = json.loads(line)
+            row = row or json.loads(line)
             pd_ = row["player_data"]
             if not pd_ or row["period"] is None:
                 continue
