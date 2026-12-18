@@ -14,6 +14,7 @@ Inside the zip, every file is gzip-compressed under skillcorner_api/:
 
 import gzip
 import json
+import os
 import zipfile
 from functools import cache
 from pathlib import Path
@@ -22,7 +23,9 @@ import pandas as pd
 
 DEFAULT_COMPETITION_EDITION = 1093  # USA - NWSL - 2025
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-ZIP_PATH = DATA_DIR / "EDAV_Soc_skillcorner_data.zip"
+# Set EDAV_SOC_DATA_ZIP to read another zip in the same layout, e.g. the A-League open-data zip that
+# scripts/build_opendata_zip.py builds.
+ZIP_PATH = Path(os.environ.get("EDAV_SOC_DATA_ZIP", DATA_DIR / "EDAV_Soc_skillcorner_data.zip"))
 ZIP_PREFIX = "skillcorner_api/"
 
 

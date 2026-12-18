@@ -2,3 +2,6 @@ pandas>=2.0
 matplotlib
 skillcorner>=3.3
 python-dotenv
+numpy
+ortools>=9.10        # min-cost flow solver (press model)
+scikit-learn         # validation in press_model.py report
