@@ -83,7 +83,7 @@ def chain_table(feats: pd.DataFrame, repeats: int = 5) -> pd.DataFrame:
             for seed in range(repeats):
                 idx = np.random.RandomState(seed).permutation(len(y))
                 p = cross_val_predict(LogisticRegression(max_iter=2000), X[idx], y[idx], groups=groups[idx],
-                                      cv=GroupKFold(5), method="predict_proba")[:, 1]
+                                      cv=GroupKFold(min(5, len(set(groups)))), method="predict_proba")[:, 1]
                 aucs.append(roc_auc_score(y[idx], p))
             row[f"CV AUC: {name}"] = np.mean(aucs)
         row["AUC: mean risk alone"] = _auc(~g.defense_won, g.mean_risk)
