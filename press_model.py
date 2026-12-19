@@ -80,6 +80,24 @@ def main() -> None:
     else:
         from src import press_report
         press_report.report(Path(args.run), Path(args.out))
+        draw_slide_figures(Path(args.run), Path(args.out))
+
+
+def draw_slide_figures(run_dir: Path, out: Path) -> None:
+    """The flow network diagram and the three-model example frame (reads tracking from the data zip)."""
+    from src import press_plot as pp
+    pp.draw_network(out / "flow_network.png")
+    try:
+        ex = pp.pick_example(run_dir)
+        chains = pd.read_csv(run_dir / "chains.csv.gz")
+        team = chains[(chains.match_id == ex.match_id) & (chains.chain == ex.chain)].defending_team.iloc[0]
+        titles = {"matching": "1-to-1 matching", "flow": "Flow: double teams",
+                  "flow_shadow": "Flow: double teams + shadows"}
+        pp.draw_frame(int(ex.match_id), int(ex.frame), int(team), out / "example_frame.png",
+                      models=("matching", "flow", "flow_shadow"), titles=titles)
+        print(f"example frame: match {ex.match_id}, frame {ex.frame} -> {out / 'example_frame.png'}")
+    except (IndexError, FileNotFoundError, sc.DataUnavailable, sc.DataMissing) as e:
+        print(f"skipped the example frame ({type(e).__name__}: {e})")
 
 
 if __name__ == "__main__":

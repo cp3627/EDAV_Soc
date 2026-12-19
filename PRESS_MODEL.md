@@ -11,6 +11,15 @@ python3 press_model.py run                        # NWSL zip in data/ -> data/pr
 python3 press_model.py report                     # tables + figures -> outputs/press_model/
 ```
 
+`report` writes `outputs/press_model/slide_numbers.csv`: every number on the slides, labelled by slide, so a new
+run (NWSL) can be copied into the deck. The graph behind each takeaway:
+
+| Slide | Graph | Table |
+| --- | --- | --- |
+| Takeaway 1 | `example_frame.png` (one frame, three models; `src/press_plot.py`) | `summary.csv` (45% of chains with 2+ defenders on one attacker) |
+| Takeaway 2 | bars: share of passing options passed to, by model agreement | `disagreement_flow_shadow.csv` |
+| Takeaway 3 | bars: press success by quarter of risk | `risk_quartiles.csv` (also `risk_quartiles.png`) |
+
 No GPU is used: each frame is a graph with about 5-8 players a side, which OR-Tools solves in well under a
 millisecond. `run` uses 4 processes; change with `--workers`.
 

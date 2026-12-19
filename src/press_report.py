@@ -132,6 +132,73 @@ def double_team_table(frames: pd.DataFrame, events_double_share: float | None = 
     }])
 
 
+def risk_quartiles(feats: pd.DataFrame, model: str = "flow_shadow") -> pd.DataFrame:
+    """Share of presses that work, by quarter of mean risk, overall and within each pitch third.
+
+    Risk = summed danger of the attackers left free, averaged over the chain. Quarters are cut within each
+    group, so pitch location (which moves risk and success together) can't drive the pattern on its own.
+    """
+    g = feats[feats.model == model]
+    rows = []
+    for group, sub in [("all", g)] + [(t, s) for t, s in g.groupby("third") if len(s) >= 100]:
+        q = pd.qcut(sub.mean_risk.rank(method="first"), 4, labels=["1 lowest", "2", "3", "4 highest"])
+        out = sub.groupby(q, observed=True).agg(chains=("defense_won", "size"), press_worked=("defense_won", "mean"),
+                                                risk_min=("mean_risk", "min"), risk_max=("mean_risk", "max"))
+        rows.append(out.reset_index(names="risk_quarter").assign(group=group, model=model))
+    return pd.concat(rows, ignore_index=True)[["group", "model", "risk_quarter", "chains", "press_worked",
+                                               "risk_min", "risk_max"]]
+
+
+def slide_numbers(t: dict) -> pd.DataFrame:
+    """Every number on the slides, in one place, so a new run (e.g. NWSL) can be copied in."""
+    s, dis, rq = t["summary"].iloc[0], t["disagreement_flow_shadow"].set_index("group"), t["risk_quartiles"]
+    dt, ch = t["double_teams"].iloc[0], t["chain_level_validation"]
+    allq = rq[rq.group == "all"].set_index("risk_quarter").press_worked
+    rows = [
+        ("context", "matches", s["matches"]),
+        ("context", "pressing chains", s["pressing chains"]),
+        ("context", "share of chains where the press worked (regain or disruption)", s["press worked (regain or disruption)"]),
+        ("takeaway 1", "share of chains with 2+ defenders engaging one attacker (SkillCorner)",
+         s["chains with simultaneous engagements (SkillCorner)"]),
+        ("takeaway 1", "press frames with 2+ pressers (our rule)", dt["frames with 2+ pressers (model)"]),
+        ("takeaway 1", "press frames with 2+ engaging (SkillCorner)", dt["frames with 2+ engaging (SkillCorner)"]),
+    ]
+    for g in dis.index:
+        rows.append(("takeaway 2", f"share passed to: {g}", dis.loc[g, "share_targeted"]))
+        rows.append(("takeaway 2", f"passing options: {g}", dis.loc[g, "options"]))
+    for q, v in allq.items():
+        rows.append(("takeaway 3", f"press worked, risk quarter {q} (all chains)", v))
+    for grp in rq.group.unique():
+        if grp != "all":
+            sub = rq[rq.group == grp].set_index("risk_quarter").press_worked
+            rows.append(("takeaway 3", f"press worked, lowest vs highest risk quarter ({grp})",
+                         f"{sub.iloc[0]:.3f} vs {sub.iloc[-1]:.3f}"))
+    for r in ch.itertuples():
+        rows.append(("backup", f"CV AUC context + coverage: {r.model}", getattr(r, "_4")))
+    rows.append(("backup", "CV AUC context only", ch.iloc[0]["CV AUC: context only"]))
+    return pd.DataFrame(rows, columns=["slide", "number", "value"])
+
+
+def fig_risk_quartiles(rq: pd.DataFrame, out: Path) -> None:
+    groups = [g for g in ["middle_third", "attacking_third"] if g in rq.group.unique()]
+    fig, ax = plt.subplots(figsize=(8, 4.2))
+    width = 0.8 / max(len(groups), 1)
+    for k, g in enumerate(groups):
+        sub = rq[rq.group == g]
+        x = np.arange(len(sub)) + k * width
+        ax.bar(x, sub.press_worked * 100, width, label=g.replace("_", " "), color=["#2f6db5", "#e07b39"][k])
+        for xi, v in zip(x, sub.press_worked * 100):
+            ax.text(xi, v + 1, f"{v:.0f}%", ha="center", fontsize=9)
+    ax.set_xticks(np.arange(4) + width * (len(groups) - 1) / 2, ["lowest", "2nd", "3rd", "highest"])
+    ax.set(xlabel="Quarter of presses, by danger of the attackers left free", ylabel="Press worked (%)",
+           title="Presses that leave dangerous attackers free work less often")
+    ax.legend(frameon=False)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(out / "risk_quartiles.png", dpi=150)
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------- figures
 
 def fig_auc(opt: pd.DataFrame, ch: pd.DataFrame, out: Path) -> None:
@@ -200,9 +267,11 @@ def report(run: Path, out: Path) -> None:
     options = pd.read_csv(run / "options.csv.gz")
     pressers = pd.read_csv(run / "pressers.csv.gz")
 
+    feats = chain_features(frames, chains)
     tables = {
         "pass_level_validation": option_table(options),
-        "chain_level_validation": chain_table(chain_features(frames, chains)),
+        "chain_level_validation": chain_table(feats),
+        "risk_quartiles": risk_quartiles(feats),
         "disagreement_flow": disagreement_table(options, "flow"),
         "disagreement_flow_shadow": disagreement_table(options, "flow_shadow"),
         "press_detection_vs_skillcorner": presser_table(pressers),
@@ -215,6 +284,7 @@ def report(run: Path, out: Path) -> None:
             "passing options": options[options.model == "matching"].shape[0],
         }]),
     }
+    tables["slide_numbers"] = slide_numbers(tables)
     pd.set_option("display.width", 200)
     for name, df in tables.items():
         df.to_csv(out / f"{name}.csv", index=False)
@@ -222,4 +292,5 @@ def report(run: Path, out: Path) -> None:
     fig_auc(tables["pass_level_validation"], tables["chain_level_validation"], out)
     fig_disagreement(tables["disagreement_flow_shadow"], out)
     fig_coverage_over_time(frames, chains, out)
+    fig_risk_quartiles(tables["risk_quartiles"], out)
     print(f"\nsaved tables and figures to {out}")
