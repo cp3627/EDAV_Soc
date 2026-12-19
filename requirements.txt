@@ -5,3 +5,4 @@ python-dotenv
 numpy
 ortools>=9.10        # min-cost flow solver (press model)
 scikit-learn         # validation in press_model.py report
+scipy                # density curves in the simulation figure

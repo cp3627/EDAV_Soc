@@ -18,7 +18,25 @@ run (NWSL) can be copied into the deck. The graph behind each takeaway:
 | --- | --- | --- |
 | Takeaway 1 | `example_frame.png` (one frame, three models; `src/press_plot.py`) | `summary.csv` (45% of chains with 2+ defenders on one attacker) |
 | Takeaway 2 | bars: share of passing options passed to, by model agreement | `disagreement_flow_shadow.csv` |
-| Takeaway 3 | bars: press success by quarter of risk | `risk_quartiles.csv` (also `risk_quartiles.png`) |
+| Takeaway 3 | ridgeline: change in press success under 3 what-ifs, 200 Monte Carlo draws | `simulation_summary.csv`, `simulation_draws.csv` (also `simulation_whatifs.png`); the 49% vs 26% in its subtitle is `risk_quartiles.csv` |
+
+## What-if presses (Monte Carlo)
+
+```bash
+python3 press_model.py simulate              # after `run`; 200 draws, about 25 min on 4 cores (--workers 16 on a bigger CPU)
+python3 press_model.py simulate --reuse-draws  # redo the tables and figure from saved draws
+```
+
+`src/press_sim.py` replays every pressing chain (every 3rd frame) under four what-ifs and re-solves the flow with
+double teams and cover shadows: as it happened; the 2nd presser stays home (back where they were 1 s earlier, standing
+still); an extra defender joins a lone press; every defender 1 m/s faster. Each draw adds 0.2-0.8 m of position
+noise, draws top speed (6.5-7.5 m/s), reaction (0.35-0.65 s) and control time (0.5-0.9 s), resamples matches, fits
+success ~ risk + context on the real presses and predicts each what-if. No GPU: it's many tiny CPU solves.
+
+First results (A-League, 200 draws), change in press success vs what happened: defenders 1 m/s faster +3.7 points
+(90% of draws: +2.5 to +4.9); extra defender joins a lone press -1.8 (-3.2 to -0.5); 2nd presser stays home +0.4
+(-0.1 to +1.0). The success model is calibrated out of sample (25% predicted vs 24% actual in the lowest fifth,
+52% vs 52% in the highest). These are model estimates, not experiments.
 
 No GPU is used: each frame is a graph with about 5-8 players a side, which OR-Tools solves in well under a
 millisecond. `run` uses 4 processes; change with `--workers`.

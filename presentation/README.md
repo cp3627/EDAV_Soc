@@ -2,7 +2,7 @@
 
 Draft for the EDAV final presentation (Mon Dec 21): 6 slides, 5 minutes. The slides themselves live in a Claude deck; a PDF export goes in this folder. This page has each slide's text, its graph and the speaker notes, so the group can read and rehearse.
 
-Numbers come from SkillCorner's public A-League 2024/25 data (20 matches) until the NWSL run. After running `python3 press_model.py report`, every number on the slides is in `outputs/press_model/slide_numbers.csv`.
+Numbers come from SkillCorner's public A-League 2024/25 data (20 matches) until the NWSL run. After running `python3 press_model.py report` and `simulate`, the numbers are in `outputs/press_model/slide_numbers.csv` and `simulation_summary.csv`.
 
 ## 1. When a team presses, does it leave an attacker free?
 
@@ -90,36 +90,31 @@ Numbers come from SkillCorner's public A-League 2024/25 data (20 matches) until 
 > - Is 329 options enough? It's the small group, but 23% vs 44% is a large gap; SkillCorner's own pass model agrees (0.85 vs 0.96 expected completion).
 > - What surprised you? The double-team group. We expected those attackers to get the ball more.
 
-## 5. Presses that leave dangerous attackers free work half as often
+## 5. Replaying 1,567 presses: speed helps, an extra presser hurts
 
-![outcome](../outputs/press_model/risk_quartiles.png)
+![outcome](../outputs/press_model/simulation_whatifs.png)
 
-- Takeaway 3 · What makes a press work
-- Share of presses that won the ball or broke up the attack, by quarter of risk
-- Least dangerous free attackers 392 presses
-- 49%
-- 2nd quarter 392 presses
-- 45%
-- 3rd quarter 392 presses
-- 38%
-- Most dangerous free attackers 392 presses
-- 26%
-- Same pattern inside the middle third (45% → 26%) and the attacking third (52% → 42%), so it isn’t just where on the pitch the press happens.
+- Takeaway 3 · What if the defense pressed differently?
+- Real presses work 49% of the time when the free attackers are least dangerous and 26% when most. We replay every press under each what-if 200 times, with noise, and score it with that link.
+- Defenders 1 m/s faster +3.7 pts (90%: +2.5 to +4.9)
+- 2nd presser stays home +0.4 pts (90%: -0.1 to +1.0)
+- Extra defender joins a lone press -1.8 pts (90%: -3.2 to -0.5)
+- Change in press success vs what happened (percentage points), 200 Monte Carlo draws
 
 **Speaker notes**
 
 > SPEAKER 3, about 1 minute.
-> Say: For each of the 1,567 presses we add up how dangerous the free attackers are, closer to goal is more dangerous, and average it over the press. Then we split the presses into four equal groups. When the free attackers are least dangerous, the press works 49% of the time. When they're most dangerous, 26%. And it's not just pitch location: the same drop shows up inside the middle third and inside the attacking third.
+> Say: In the real data, presses that leave dangerous attackers free work about half as often: 49% against 26%. We used that link to ask what-if questions. We took all 1,567 real presses and changed one thing about the defense, then solved the flow model again in every frame. Three what-ifs. If every defender were 1 metre per second faster, presses would work about 4 points more often. If a second defender joined every lone press, they'd work about 2 points less often, because that defender stops covering someone. And if the second presser in a double team had stayed home, almost nothing changes, a third of a point. Each what-if was run 200 times with tracking noise and different model settings, which is why each one is a spread and not a single number. The black line is the middle, the bar under it covers 90% of runs. Faster defenders and the extra presser never cross zero.
 >
-> How it was made: horizontal bars from outputs/press_model/risk_quartiles.csv (group "all"), using the flow model with cover shadows. Risk per frame = sum over free attackers of a danger weight: 1 within 6 m of goal, halving every 24 m. Quarters are by rank, 392 presses each.
+> How it was made: src/press_sim.py and `python3 press_model.py simulate`. Each Monte Carlo draw: adds 0.2 to 0.8 m of noise to every player position, draws top speed 6.5 to 7.5 m/s, reaction 0.35 to 0.65 s and control time 0.5 to 0.9 s, replays every 3rd frame of every press under each what-if, then resamples the 20 matches with replacement and fits success ~ risk + context (players near the ball, pitch third) on the real presses, and predicts each what-if. Densities are kernel density estimates of the 200 changes. Tables: outputs/press_model/simulation_summary.csv and simulation_draws.csv.
+> What-ifs exactly: faster = defenders' top speed +1 m/s; extra = when one defender presses alone, the next-closest defender joins (touches 93% of presses); 2nd presser stays home = in a double team every presser but the closest goes back to where they were 1 s earlier and stands still (touches 58% of presses; among those, +0.6 points).
 >
-> Backup number if asked how well it predicts: a logistic regression cross-validated by match goes from AUC 0.54 with context only (players near the ball, pitch third) to about 0.62 with our coverage measures. All four models score within 0.01 of each other, so the flow model doesn't predict better; its value is that it represents double teams and shadows correctly (takeaway 2).
->
-> Numbers to swap: slide_numbers.csv, rows marked "takeaway 3".
+> Check: on the real presses, the success model's predictions match reality out of sample: 25% predicted vs 24% actual in the lowest fifth, 52% vs 52% in the highest (cross-validated by match).
 >
 > Likely questions:
-> - Correlation or causation? Correlation; teams that press badly may also press in worse situations.
-> - Why quarters and not a scatter plot? Success is yes or no, so a scatter would be two lines of dots; the four rates read in one glance.
+> - Is this causal? No. The step from risk to success is learned from real presses, so it's an estimate of what the model expects, not an experiment.
+> - Why a density and not a bar? The point is the uncertainty: 200 runs give a spread, and the reader can see that two what-ifs never cross zero and one straddles it.
+> - Why 200 draws? The medians stop moving well before that; the 200 runs took about 26 minutes on 4 CPU cores.
 
 ## 6. Matching is a special case; the flow network is our model from here
 

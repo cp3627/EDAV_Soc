@@ -199,6 +199,53 @@ def fig_risk_quartiles(rq: pd.DataFrame, out: Path) -> None:
     plt.close(fig)
 
 
+SIM_LABELS = {"observed": "As it happened", "stay_home": "2nd presser stays home",
+              "extra": "Extra defender joins a lone press", "faster": "Defenders 1 m/s faster"}
+
+
+def simulation_table(summary: pd.DataFrame) -> pd.DataFrame:
+    """Press success per what-if across Monte Carlo draws: median, 90% range, and the change from what happened."""
+    rows = []
+    for s, label in SIM_LABELS.items():
+        if s not in summary:
+            continue
+        v, dlt = summary[s] * 100, (summary[s] - summary["observed"]) * 100
+        rows.append({"what_if": label, "success_median": v.median(), "success_p5": v.quantile(0.05),
+                     "success_p95": v.quantile(0.95), "change_median_pts": dlt.median(),
+                     "change_p5_pts": dlt.quantile(0.05), "change_p95_pts": dlt.quantile(0.95),
+                     "share_of_draws_better": (dlt > 0).mean() if s != "observed" else np.nan,
+                     "share_of_chains_affected": summary.get(f"affected_{s}", pd.Series(np.nan)).median(),
+                     "change_in_affected_chains_pts": summary.get(f"change_affected_{s}", pd.Series(np.nan)).median() * 100,
+                     "risk_median": summary[f"risk_{s}"].median()})
+    return pd.DataFrame(rows)
+
+
+def fig_simulation(summary: pd.DataFrame, out: Path) -> None:
+    """Ridgeline densities of the change in press success per what-if, with median and 90% range."""
+    from scipy.stats import gaussian_kde  # noqa: PLC0415
+    keys = [k for k in ("extra", "stay_home", "faster") if k in summary]
+    colors = {"extra": "#c8621f", "stay_home": "#8c978f", "faster": "#2e7d4f"}
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    for i, k in enumerate(keys):
+        d = (summary[k] - summary["observed"]).to_numpy() * 100
+        xs = np.linspace(d.min() - 1, d.max() + 1, 300)
+        ys = gaussian_kde(d)(xs)
+        ys = ys / ys.max() * 0.8
+        ax.fill_between(xs, i, i + ys, alpha=0.7, color=colors[k], lw=0)
+        p5, med, p95 = np.percentile(d, [5, 50, 95])
+        ax.plot([p5, p95], [i - 0.06, i - 0.06], color="k", lw=2)
+        ax.plot([med, med], [i, i + 0.85], color="k", lw=1.5)
+    ax.set_yticks(np.arange(len(keys)) + 0.3, [SIM_LABELS[k] for k in keys])
+    ax.axvline(0, color="k", lw=0.8, ls="--")
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    ax.set(xlabel="Change in press success vs what happened (percentage points)",
+           title=f"What-if presses: {len(summary)} Monte Carlo draws (line = median, bar = 90% range)")
+    fig.tight_layout()
+    fig.savefig(out / "simulation_whatifs.png", dpi=150)
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------- figures
 
 def fig_auc(opt: pd.DataFrame, ch: pd.DataFrame, out: Path) -> None:
