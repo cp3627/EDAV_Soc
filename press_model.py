@@ -1,12 +1,9 @@
-"""Pressing as a matching problem: run Ford-Fulkerson bipartite matching on every pressing chain.
+"""Pressing as a matching problem: run 1-to-1 bipartite matching on every pressing chain.
 
 Run from the repo root:
     python3 press_model.py run                 # every match in the zip -> data/press_model/*.csv.gz
     python3 press_model.py run --matches 3     # quick test on the first 3 matches
     python3 press_model.py report              # tables and figures -> outputs/press_model/
-
-To use SkillCorner's public A-League data instead of the NWSL zip (see scripts/build_opendata_zip.py):
-    EDAV_SOC_DATA_ZIP=data/skillcorner_opendata.zip python3 press_model.py run --competition-edition 870
 """
 
 import argparse
@@ -23,7 +20,7 @@ from src import skillcorner_data as sc
 
 ROOT = Path(__file__).resolve().parent
 RUN_DIR = ROOT / "data" / "press_model"
-TABLES = ["chains", "frames", "options"]
+TABLES = ["chains", "frames"]
 
 
 def _one(args):
@@ -38,7 +35,7 @@ def _one(args):
 
 def run(args) -> None:
     fields = [k for k, v in vars(pm.Params()).items() if isinstance(v, float)]
-    params = pm.Params(**{k: getattr(args, k) for k in fields}, free_rule=args.free_rule)
+    params = pm.Params(**{k: getattr(args, k) for k in fields})
     ids = sc.available_match_ids(args.competition_edition)
     if args.matches:
         ids = ids[: args.matches]
@@ -69,7 +66,6 @@ def main() -> None:
     for name, value in vars(pm.Params()).items():
         if isinstance(value, float):
             r.add_argument(f"--{name.replace('_', '-')}", type=float, default=value)
-    r.add_argument("--free-rule", choices=["ball", "tau"], default=pm.Params().free_rule)
     rep = sub.add_parser("report", help="tables and figures from a run")
     rep.add_argument("--run", default=str(RUN_DIR))
     rep.add_argument("--out", default=str(ROOT / "outputs" / "press_model"))

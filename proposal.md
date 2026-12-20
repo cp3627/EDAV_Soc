@@ -46,8 +46,6 @@ There are 385,005 dynamic events across the 89 downloaded matches:
 | On-ball engagements (pressing) |  73,844 |
 | Off-ball runs                  |  33,762 |
 
-![Dynamic events by type](figures/event_types.png)
-
 Pressure clearly matters for the attacking team. Pass completion falls steadily as pressure on the passer
 increases:
 
@@ -58,8 +56,6 @@ increases:
 | Medium             | 15,638 |      78.4% |
 | High               | 10,992 |      72.5% |
 | Very high          |  1,667 |      65.4% |
-
-![Pass completion by pressure on the passer](figures/completion_by_pressure.png)
 
 However, a press seldom wins the ball straight away. Here is how the pressed player's possession ends,
 by engagement type:
@@ -121,8 +117,9 @@ For each frame in a pressing episode, we build a bipartite graph \(X \to Y\):
   keep their current velocity (from smoothed frame-to-frame differences) for a 0.5 s reaction time; then
   the defender runs straight at 7 m/s, the same for every defender. We do not use player-specific
   physical data.
-- An edge exists only if the defender arrives **in time**: before a pass from the ball could reach the
-  attacker and be controlled (distance to the ball / 15 m/s + 0.7 s).
+- An edge exists only if the defender can reach the attacker **within 1.5 s**: a 0.5 s reaction plus one
+  second of running, so roughly 7 m, depending on which way both players are moving. The threshold is the
+  same for every attacker.
 - Each defender and each attacker has capacity 1.
 
 We solve the matching once per frame to get **who guards whom**. Each defender has one unit of flow
@@ -130,7 +127,11 @@ that goes to one attacker or to a "stay in shape" node. Covering an attacker ear
 time-to-intercept, scaled up for dangerous attackers. The solver (OR-Tools min-cost flow, with every
 capacity 1) therefore finds a maximum bipartite matching, the same size Ford-Fulkerson finds. Among
 those, it covers the most dangerous attackers and then minimizes total time-to-intercept. A near-ball
-attacker is **free** if no matched defender reaches them in time.
+attacker is **free** if no matched defender reaches them within 1.5 s.
+
+We also tried a rule that gives attackers further from the ball more time (before a pass could reach
+them and be controlled). It gave nearly the same results (AUC within 0.01, same pattern by free
+attackers), so we kept the single 1.5 s threshold, which is simpler to explain.
 
 - **Coordination** is the share of near-ball attackers who are covered.
 - **Danger** of an attacker depends only on their distance to the centre of the goal they attack: 1
@@ -153,44 +154,28 @@ training and test data, and compare the sets by ROC AUC.
 
 We ran the matching on every frame of every pressing chain in the 2025 NWSL season: **161 matches**
 (28 of the 189 have no dynamic events in our download), **11,666 pressing chains** and 1.24 million
-frames. On average 1.6 near-ball attackers are free in each frame. The code is `press_model.py`
+frames. On average 2.0 near-ball attackers are free in each frame. The code is `press_model.py`
 (see `PRESS_MODEL.md`), and every figure is in `outputs/press_model/`.
 
 **39% of presses are successful**: 32% end in a regain and 7% in a disruption. The fewer attackers the
 matching leaves free when the pass is played, the more often the press is successful: 50% with none
-free, 45% with one, 38% with two and 32% with three or more.
+free, 48% with one, 39% with two and 33% with three or more.
 
-![How presses end, and success by free attackers](outputs/press_model/press_outcomes.png)
+![More free attackers, fewer successful presses](outputs/press_model/success_by_free_attackers.png)
 
-The pattern holds within each pitch third, so it isn't just where the press happens. In the attacking
-third, success falls from 59% with no free attacker to 37% with three or more; in the middle third,
-from 46% to 28%.
-
-![Success by free attackers within each third](outputs/press_model/cleveland_free_by_third.png)
-
-**The free-attacker field predicts press success.** In the cross-validated logistic regression, context
-alone reaches an AUC of 0.57. The free-attacker features alone reach 0.60, and both together 0.61. This
-is a real gain over context, but a modest one: a press's outcome depends on much more than who is free.
-
-![ROC curve of the logistic regression](outputs/press_model/roc_curve.png)
-
-**Unsuccessful presses leave more dangerous attackers free from the start.** Risk is already higher
-before the first engagement of presses that end up unsuccessful. Free attackers fall as the press
-unfolds in both groups, but they fall further in successful presses, and the gap widens over the
-first 3 s.
-
-![Free attackers and risk over time](outputs/press_model/risk_over_time.png)
-
-**Teams.** Gotham's presses are the most successful (45%), and its 95% interval is the only one entirely
-above the league's 39%; the other 13 teams range from 36% to 41%. For every team, successful presses had
-fewer attackers free when the pass was played than unsuccessful ones.
+**Every team succeeds more when fewer attackers are left free.** Gotham's presses are the most
+successful (45%), and its 95% interval is the only one entirely above the league's 39%; the other 13
+teams range from 36% to 41%. For every team, successful presses had fewer attackers free when the pass
+was played than unsuccessful ones.
 
 ![Team success and free attackers at the pass](outputs/press_model/cleveland_teams.png)
 
-**Validation against SkillCorner's passing options.** These labels never enter the model.
-- Attackers the matching calls free get the pass 41% of the time, against 27% for covered attackers.
-- Passes to free attackers have a mean expected completion of 0.94, against 0.81 for covered ones.
-- Only 2% of free attackers are SkillCorner "difficult pass targets", against 20% of covered ones.
+**The free-attacker field predicts press success.** In the cross-validated logistic regression, context
+alone (players near the ball, pitch third) reaches an AUC of 0.57. The free-attacker features alone reach
+0.60, and both together 0.61. This is a real gain over context, but a modest one: a press's outcome
+depends on much more than who is free.
+
+![ROC curve of the logistic regression](outputs/press_model/roc_curve.png)
 
 ## 5. Limits
 
