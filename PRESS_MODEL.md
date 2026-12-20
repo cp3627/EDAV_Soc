@@ -78,6 +78,8 @@ unsuccessful. Every figure states this definition in its caption.
 | `press_outcomes.png` | Bars: how presses end, and the share that are successful by number of free attackers when the pass is played | `outcome_by_free_attackers.csv` |
 | `roc_curve.png` | ROC of a logistic regression predicting a successful press: context only, free attackers only, both | `logistic_regression_auc.csv`, `logistic_regression_coefficients.csv` |
 | `risk_over_time.png` | Free attackers and risk through the press, for successful vs unsuccessful presses (95% CI) | — |
+| `cleveland_teams.png` | Cleveland dot plots by pressing team: success rate (95% CI), and free attackers at the pass for successful vs unsuccessful presses | `teams.csv` |
+| `cleveland_free_by_third.png` | Cleveland dot plot: success rate by free attackers at the pass, within the middle and attacking thirds | `free_attackers_by_third.csv` |
 
 Also: `summary.csv`, `pass_level_validation.csv` (free vs covered passing options), `risk_quartiles.csv`.
 
@@ -90,6 +92,9 @@ Also: `summary.csv`, `pass_level_validation.csv` (free vs covered passing option
   the ball, pitch third) reaches 0.57 AUC. The free-attacker features alone reach 0.60, and both together 0.61.
 - Unsuccessful presses leave more dangerous attackers free from before the first engagement, and the gap widens
   over the next 3 s.
+- The drop holds within each third: 59% to 37% in the attacking third, 46% to 28% in the middle third.
+- Gotham's presses are the most successful (45%, the only team clear of the league's 39%). For all 14 teams,
+  successful presses had fewer attackers free when the pass was played.
 - Passing options the matching calls free get the pass 41% of the time, against 27% for covered ones. Passes
   to them have a mean expected completion of 0.94 (0.81 for covered ones), and only 2% are SkillCorner
   "difficult pass targets" (20% for covered ones).

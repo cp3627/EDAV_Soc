@@ -96,6 +96,8 @@ def run_match(match_id: int, params: pm.Params = pm.Params()):
     team_of, goalkeepers, goal_x = team_setup(info)
     chains = chain_table(events)
     chains.insert(0, "match_id", match_id)
+    names = {t["id"]: t["name"].removesuffix(", Women").replace(" Fc", " FC") for t in (info["home_team"], info["away_team"])}
+    chains.insert(2, "defending_team_name", chains.defending_team.map(names))
 
     windows = {r.chain: range(int(r.first_frame) - PRE, int(r.last_frame) + POST + 1) for r in chains.itertuples()}
     frames = pt.load_frames(match_id, {f for w in windows.values() for f in w})
