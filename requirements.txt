@@ -3,5 +3,5 @@ matplotlib
 skillcorner>=3.3
 python-dotenv
 numpy
-ortools>=9.10        # min-cost flow solver (press model)
-scikit-learn         # validation in press_model.py report
+ortools>=9.10        # min-cost flow solver for the matching
+scikit-learn         # logistic regression and ROC in press_model.py report
