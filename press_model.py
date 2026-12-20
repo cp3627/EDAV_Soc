@@ -59,6 +59,72 @@ def run(args) -> None:
     print(f"saved {', '.join(TABLES)} to {out_dir}")
 
 
+_RECORDS = []
+
+
+def _sim_init(paths):
+    from src import press_sim as ps
+    global _RECORDS
+    _RECORDS = [r for p in paths for r in ps.load_prep(p)]
+
+
+def _sim_draw(seed):
+    from src import press_sim as ps
+    return ps.run_draw(_RECORDS, seed)
+
+
+def _prep_one(args):
+    match_id, out = args
+    from src import press_sim as ps
+    path = Path(out) / f"prep_{match_id}.pkl"
+    if not path.exists():
+        try:
+            ps.save_prep(ps.prepare_match(match_id), path)
+        except (sc.DataUnavailable, sc.DataMissing):
+            return None
+    return path
+
+
+def _simulate_draws(args, out: Path, t0: float) -> pd.DataFrame:
+    ids = [m for m in sc.available_match_ids(args.competition_edition)
+           if m in set(pd.read_csv(Path(args.run) / "chains.csv.gz").match_id)]
+    ctx = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(args.workers, mp_context=ctx) as pool:
+        paths = [p for p in pool.map(_prep_one, [(m, str(out)) for m in ids]) if p is not None]
+    print(f"prepared {len(paths)} matches in {time.time() - t0:.0f}s", flush=True)
+    draws = []
+    with ProcessPoolExecutor(args.workers, mp_context=ctx, initializer=_sim_init, initargs=(paths,)) as pool:
+        for k, d in enumerate(pool.map(_sim_draw, range(args.draws)), 1):
+            draws.append(d)
+            if k % 20 == 0:
+                print(f"  {k}/{args.draws} draws, {time.time() - t0:.0f}s", flush=True)
+    draws = pd.concat(draws, ignore_index=True)
+    draws.to_csv(out / "draws.csv.gz", index=False)
+    return draws
+
+
+def simulate(args) -> None:
+    from src import press_sim as ps
+    from src import press_report as pr
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    t0 = time.time()
+    if args.reuse_draws:
+        draws = pd.read_csv(out / "draws.csv.gz")
+    else:
+        draws = _simulate_draws(args, out, t0)
+    chains = ps.chain_context(Path(args.run))
+    summary = pd.DataFrame([ps.success_by_scenario(g, chains, seed) for seed, g in draws.groupby("seed")])
+    report_dir = Path(args.report)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    summary.to_csv(report_dir / "simulation_draws.csv", index=False)
+    table = pr.simulation_table(summary)
+    table.to_csv(report_dir / "simulation_summary.csv", index=False)
+    print(table.round(3).to_string(index=False))
+    pr.fig_simulation(summary, report_dir)
+    print(f"saved simulation tables and figure to {report_dir} in {time.time() - t0:.0f}s")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -71,12 +137,22 @@ def main() -> None:
         if isinstance(value, float) and name not in ("double_min_danger", "cover_reward", "double_reward"):
             r.add_argument(f"--{name.replace('_', '-')}", type=float, default=value)
     r.add_argument("--free-rule", choices=["ball", "tau"], default=pf.Params().free_rule)
+    sim = sub.add_parser("simulate", help="what-if presses with Monte Carlo ranges (needs a run first)")
+    sim.add_argument("--competition-edition", type=int, default=sc.DEFAULT_COMPETITION_EDITION)
+    sim.add_argument("--draws", type=int, default=200)
+    sim.add_argument("--workers", type=int, default=4)
+    sim.add_argument("--run", default=str(RUN_DIR))
+    sim.add_argument("--out", default=str(ROOT / "data" / "press_sim"))
+    sim.add_argument("--report", default=str(ROOT / "outputs" / "press_model"))
+    sim.add_argument("--reuse-draws", action="store_true", help="redo the summary from saved draws only")
     rep = sub.add_parser("report", help="tables and figures from a run")
     rep.add_argument("--run", default=str(RUN_DIR))
     rep.add_argument("--out", default=str(ROOT / "outputs" / "press_model"))
     args = parser.parse_args()
     if args.cmd == "run":
         run(args)
+    elif args.cmd == "simulate":
+        simulate(args)
     else:
         from src import press_report
         press_report.report(Path(args.run), Path(args.out))
