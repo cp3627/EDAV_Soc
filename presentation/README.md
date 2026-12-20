@@ -1,8 +1,8 @@
-# Presentation: Pressing as a flow problem
+# Presentation: Pressing as a matching problem
 
-Draft for the EDAV final presentation (Mon Dec 21): 6 slides, 5 minutes. The slides themselves live in a Claude deck; a PDF export goes in this folder. This page has each slide's text, its graph and the speaker notes, so the group can read and rehearse.
+Draft for the EDAV final presentation (Mon Dec 21): 7 slides, 5 minutes. The slides themselves live in a Claude deck; a PDF export goes in this folder. This page has each slide's text, its graph and the speaker notes, so the group can read and rehearse.
 
-Numbers come from SkillCorner's public A-League 2024/25 data (20 matches) until the NWSL run. After running `python3 press_model.py report`, every number on the slides is in `outputs/press_model/slide_numbers.csv`.
+Numbers come from the 2025 NWSL season (161 matches, 11,666 pressing chains). After running `python3 press_model.py report`, every number on the slides is in the CSVs in `outputs/press_model/`; the notes name the file for each slide.
 
 ## 1. When a team presses, does it leave an attacker free?
 
@@ -11,132 +11,131 @@ Numbers come from SkillCorner's public A-League 2024/25 data (20 matches) until 
 - A press wins the ball back or gives up a free pass. Coaches and analysts want to know which, before it happens.
 - THE DATA
 - SkillCorner tracking: every player and the ball, 10 times a second, plus labelled presses.
-- 1,567
-- presses in 20 A-League matches; 39% won the ball or broke up the attack
+- 11,666
+- presses in 161 NWSL matches (2025); 39% were successful
 
 **Speaker notes**
 
-> SPEAKER 1, about 45 seconds.
-> Say: Pressing is when a team chases the ball high up the pitch to win it back. When one defender jumps to press, the others have to cover behind them. If they don't, the attacker passes to whoever is left free. SkillCorner labels who pressed and whether that one defender got beaten, but not whether the press left someone else free. That's what we measure.
-> Data: SkillCorner broadcast tracking, x and y of all 22 players and the ball 10 times a second, plus their "dynamic events" that label pressing. A press here is one of SkillCorner's pressing chains: two or more presses in a row within 4 seconds. 39% of them end with the defending team winning the ball or breaking up the attack.
+> SPEAKER 1, about 40 seconds.
+> Say: Pressing is when a team chases the ball high up the pitch to win it back. When one defender jumps to press, the others have to cover behind them. If they don't, the attacker passes to whoever is left free. SkillCorner labels who pressed and how the press ended, but not whether it left someone free. That's what we measure.
+> Data: SkillCorner broadcast tracking of the 2025 NWSL season, x and y of all 22 players and the ball 10 times a second, plus their "dynamic events" that label pressing. A press here is one of SkillCorner's pressing chains: two or more presses in a row within 4 seconds. 39% of them are successful; slide 3 says exactly what that means.
 >
-> Numbers to swap after the NWSL run: outputs/press_model/slide_numbers.csv, rows marked "context". Today they come from SkillCorner's free A-League 2024/25 release, 20 matches, because the NWSL zip wasn't available where this was built.
+> Numbers: outputs/press_model/summary.csv.
 >
 > Likely questions:
 > - Why pressing chains and not single presses? A single press can't leave a teammate's attacker free; a team press can.
-> - How was "won the ball" defined? SkillCorner's pressing_chain_end_type: regain or disruption.
+> - Why 161 and not 189 matches? 28 matches have no dynamic events in our download (SkillCorner server errors), so there are no labelled presses to analyze.
 
-## 2. Every frame, solve who can guard whom
+## 2. Every frame, match each defender to an attacker she can reach in time
 
-![network](../outputs/press_model/flow_network.png)
+- Defenders within 30 m of the ball · attackers within 25 m
+- A defender can cover an attacker if she gets there before a pass would (ball at 15 m/s + 0.7 s to control it)
+- 1-to-1 bipartite matching: cover as many attackers as possible, most dangerous first, least running
+- Free = no matched defender gets there in time
+- Danger: 1 near goal, halving every 24 m · Risk = summed danger of the free attackers
 
 **Speaker notes**
 
 > SPEAKER 1, about 45 seconds.
-> Say: Ten times a second we build this network. On the left, every defender near the ball has one unit to give. They can give it to an attacker they can reach before a pass would get there, and it costs their time to get there, or they can stay in shape. Each attacker pays a reward for their first defender, bigger near goal. A solver finds the cheapest plan that covers the most attackers. Anyone left without a defender is free.
-> Our proposal used 1-to-1 matching, which is this network with every capacity set to 1. Dr. D suggested min-cost flow, which adds the two blue arrows: both pressers are forced onto the ball carrier, a double team. A presser also blocks the passing lane behind them, the orange cover shadow.
+> Say: Ten times a second we ask: who can guard whom? Each defender near the ball can take one attacker she can reach before a pass would get there. Time to reach is a half-second reaction, then a straight run at 7 m/s. We solve a 1-to-1 bipartite matching that covers as many attackers as possible, dangerous ones first. Anyone left without a defender is free. Danger depends on distance to goal: 1 right in front of it, half at 30 m. Risk adds up the danger of the free attackers.
 >
-> How it was made: drawn as a diagram, not from data. The model is in src/press_flow.py and uses Google's OR-Tools min-cost flow solver.
-> Settings: reaction 0.5 s, then a straight run at 7 m/s, the same for every defender. Free means no assigned defender arrives before a pass at 15 m/s plus 0.7 s to control it. Pressing means within 4 m of the carrier, or closing at 2 m/s or more from within 8 m. That rule matches SkillCorner's own pressing labels with recall 0.80 and precision 0.52.
+> How it was made: src/press_matching.py. It's built as a flow network with every capacity 1 and solved with Google's OR-Tools; that gives a maximum matching, the same size Ford-Fulkerson finds, and among those the one covering the most dangerous attackers with the least running.
 >
 > Likely questions:
-> - Why min-cost flow and not matching? Matching can't give one attacker two defenders, so a second presser gets counted as covering someone else.
+> - Why not min-cost flow with double teams? We built it (two defenders on one attacker, plus pressers blocking passing lanes). On SkillCorner's public A-League data it predicted press success no better than matching (AUC within 0.01), so we kept the simpler model.
 > - Why 7 m/s for everyone? We have no player-level speed data, and it's the value used in pitch-control work (Spearman).
+> - Why not SkillCorner's xthreat for danger? It only exists for attackers listed as passing options, not for every attacker in every frame.
 > - Messy data: positions off camera are extrapolated by SkillCorner, so we only use players within 25 to 30 m of the ball, where 80 to 87% are camera-detected.
 
-## 3. Presses often send two defenders at one player, and 1-to-1 matching can’t see it
+## 3. The more attackers left free at the pass, the less often the press succeeds
 
-![example](../outputs/press_model/example_frame.png)
+![outcomes](../outputs/press_model/press_outcomes.png)
 
-- Takeaway 1 · Double teams are common
-- In 45% of presses, SkillCorner shows two defenders engaging the same attacker at once.
+- Takeaway 1 · Successful press = SkillCorner's chain ends in a regain or a disruption
+- Successful presses, by attackers left free when the pass is played
+- 0 free: 50% · 1 free: 45% · 2 free: 38% · 3+ free: 32%
 
 **Speaker notes**
 
-> SPEAKER 2, about 1 minute.
-> Say: One real frame, drawn three ways. Blue dots are defenders, the thick-edged ones are pressing; red attackers are covered, orange are free; the yellow ring is the ball carrier. On the left, matching sends the second presser to mark the attacker beside him, so it reports 2 free. In the middle, the flow keeps both pressers on the ball, the double team, so that attacker is free too: 3. On the right, we also let the pressers block the passing lanes behind them, the dotted lines, which covers one attacker again. The point: matching can't represent the double team at all, and the double team happens in almost half of all presses.
+> SPEAKER 2, about 50 seconds.
+> Say: First, what counts as success. We don't decide it; SkillCorner does. Every pressing chain ends in a regain, where the pressing team wins the ball, a disruption, where the attack's possession is broken up, or nothing, where the attack keeps the ball. Regain or disruption is a successful press: 39% of them, on the left. On the right, we look at the moment the pass is played. With no attacker free, half of presses succeed. With three or more free, under a third do.
 >
-> How it was made: matplotlib, in src/press_plot.py (draw_frame). One frame (Auckland FC vs Newcastle, frame 4685) solved under three models; we picked a frame where both our rule and SkillCorner's labels show two pressers. The 45% is the share of pressing chains where SkillCorner's flag simultaneous_defensive_engagement_same_target is true.
+> How it was made: left, counts of pressing_chain_end_type; right, 100% stacked bars from outputs/press_model/outcome_by_free_attackers.csv. Free attackers at the pass = mean number free in the frames where the carrier releases a pass, rounded.
 >
 > Likely questions:
-> - Why this frame? It's chosen to show the difference; the models agree on about 95% of attackers, which the next slide uses.
-> - Why a pitch picture and not a chart? The idea is spatial, and the same picture explains all three models at once.
+> - Is a forced backward pass a success? Not here: if the attack keeps the ball, the press is unsuccessful. That's SkillCorner's definition and it's strict.
+> - Isn't this just pitch location? No: backup slide, cleveland_free_by_third.png. The same drop happens inside the attacking third (59% to 37%) and inside the middle third (46% to 28%).
 
-## 4. Attackers behind a presser get the ball half as often as free ones
+## 4. Unsuccessful presses leave more dangerous attackers free from the start
 
-![disagree](../outputs/press_model/where_models_disagree.png)
+![over time](../outputs/press_model/risk_over_time.png)
 
-- Takeaway 2 · Where the models disagree
-- Share of passing options that the ball carrier actually passes to
-- Covered in both models 6,382 passing options
-- 27%
-- In a cover shadow (matching says free) 329 passing options
-- 23%
-- Freed by a double team (flow only) 342 passing options
-- 23%
-- Free in both models 5,490 passing options
-- 44%
+- Takeaway 2 · Risk is higher before the press even starts, and the gap grows
+- Free attackers fall in every press; they fall further in successful ones
 
 **Speaker notes**
 
-> SPEAKER 2, about 1 minute.
-> Say: To check who is really free, we use SkillCorner's passing options: every teammate the carrier could pass to, and which one got the ball. The models agree on 95% of them. Look at the orange bar: attackers that matching calls free, but who stand behind a presser. They get the pass 23% of the time, close to covered attackers at 27%, and about half as often as attackers both models call free, 44%. So the cover shadow is real, and the flow model is right where it disagrees with matching. The blue bar is the surprise: attackers freed by a double team don't get the ball more often. Two pressers seem to squeeze the passer enough that the extra free player is hard to find.
+> SPEAKER 2, about 40 seconds.
+> Say: Here is the average press over time, starting one second before the first engagement. On the left, the number of free attackers: both groups start at about two, and as the press unfolds they fall further in the presses that succeed. On the right, risk, which weights each free attacker by how close they are to goal. Unsuccessful presses already leave more dangerous attackers free before anyone engages, and they never close the gap.
 >
-> How it was made: horizontal bars, share = passes to that group / passing options in that group, from outputs/press_model/disagreement_flow_shadow.csv. Each option is checked at the frame it opens. We used bars on one scale because the comparison is between four group rates.
->
-> Numbers to swap: slide_numbers.csv, rows marked "takeaway 2".
+> How it was made: outputs/press_model/frames.csv.gz averaged per chain, then per half-second; bands are 95% confidence intervals.
 >
 > Likely questions:
-> - Is 329 options enough? It's the small group, but 23% vs 44% is a large gap; SkillCorner's own pass model agrees (0.85 vs 0.96 expected completion).
-> - What surprised you? The double-team group. We expected those attackers to get the ball more.
+> - Why is risk different before the press starts? Where the attackers already stand matters: a press that starts with a dangerous attacker free is harder to win.
 
-## 5. Presses that leave dangerous attackers free work half as often
+## 5. The free-attacker field predicts which presses succeed
 
-![outcome](../outputs/press_model/risk_quartiles.png)
+![roc](../outputs/press_model/roc_curve.png)
 
-- Takeaway 3 · What makes a press work
-- Share of presses that won the ball or broke up the attack, by quarter of risk
-- Least dangerous free attackers 392 presses
-- 49%
-- 2nd quarter 392 presses
-- 45%
-- 3rd quarter 392 presses
-- 38%
-- Most dangerous free attackers 392 presses
-- 26%
-- Same pattern inside the middle third (45% → 26%) and the attacking third (52% → 42%), so it isn’t just where on the pitch the press happens.
+- Takeaway 3 · Logistic regression, cross-validated by match
+- Context only (players near the ball, pitch third): AUC 0.57
+- Free attackers only: 0.60
+- Context + free attackers: 0.61
 
 **Speaker notes**
 
-> SPEAKER 3, about 1 minute.
-> Say: For each of the 1,567 presses we add up how dangerous the free attackers are, closer to goal is more dangerous, and average it over the press. Then we split the presses into four equal groups. When the free attackers are least dangerous, the press works 49% of the time. When they're most dangerous, 26%. And it's not just pitch location: the same drop shows up inside the middle third and inside the attacking third.
+> SPEAKER 3, about 45 seconds.
+> Say: Can our free-attacker field predict a successful press? We fit a logistic regression with five-fold cross-validation, where each fold holds out whole matches. Context alone, how many players are near the ball and which third we're in, gets an AUC of 0.57. Our free-attacker measures alone do better, 0.60, and together 0.61. A real gain, but modest: who's free is one part of whether a press works.
 >
-> How it was made: horizontal bars from outputs/press_model/risk_quartiles.csv (group "all"), using the flow model with cover shadows. Risk per frame = sum over free attackers of a danger weight: 1 within 6 m of goal, halving every 24 m. Quarters are by rank, 392 presses each.
+> How it was made: outputs/press_model/logistic_regression_auc.csv. Free-attacker features: mean free attackers and mean and max risk over the press, plus free attackers and risk at the passes.
 >
-> Backup number if asked how well it predicts: a logistic regression cross-validated by match goes from AUC 0.54 with context only (players near the ball, pitch third) to about 0.62 with our coverage measures. All four models score within 0.01 of each other, so the flow model doesn't predict better; its value is that it represents double teams and shadows correctly (takeaway 2).
->
-> Numbers to swap: slide_numbers.csv, rows marked "takeaway 3".
+> Validation if asked: SkillCorner's passing options never enter the model. Attackers we call free get the pass 41% of the time, covered ones 27%. Passes to free attackers have expected completion 0.94 vs 0.81, and only 2% are SkillCorner "difficult pass targets" vs 20% (outputs/press_model/pass_level_validation.csv).
 >
 > Likely questions:
-> - Correlation or causation? Correlation; teams that press badly may also press in worse situations.
-> - Why quarters and not a scatter plot? Success is yes or no, so a scatter would be two lines of dots; the four rates read in one glance.
+> - Is 0.61 good? For a yes-or-no outcome decided by many things after the pass, it's a meaningful but modest signal; the point is that it beats context alone.
 
-## 6. Matching is a special case; the flow network is our model from here
+## 6. Every team succeeds more when fewer attackers are left free
 
-- Limits, next steps and AI use
-- The nearest defender’s time to arrive predicts a single pass a little better (AUC 0.81 vs 0.77–0.79).
-- It flags two pressers in 18% of frames; SkillCorner shows 7%. Tuning it is next.
-- Same code on our NWSL data, then compare teams.
-- We used Claude (Anthropic) to brainstorm and revise our proposal, write and debug the Python for the flow models and checks, make the figures, and draft these slides.
-- We chose the question and the data, decided on min-cost flow with Dr. D, checked the numbers and can explain every graph.
+![teams](../outputs/press_model/cleveland_teams.png)
+
+- Gotham presses best: 45% successful; the rest range from 36% to 41% (league 39%)
+- For all 14 teams, successful presses had fewer attackers free at the pass
 
 **Speaker notes**
 
-> SPEAKER 3, about 30 seconds.
-> Say: Three honest limits. For a single pass, just asking how fast the nearest defender can get there predicts a little better than any of our assignment models; the assignment matters for the team, not one pass. Our rule for who is pressing flags more double teams than SkillCorner does. And these numbers are from the A-League; the same code runs on our NWSL data next. The required AI statement is on the right.
+> SPEAKER 3, about 40 seconds.
+> Say: Two Cleveland dot plots by team, sorted by success. On the left, Gotham stands out at 45%, the only team whose interval is clear of the league average. On the right, the free attackers at the pass for each team's successful presses, blue, and unsuccessful ones, orange. For every team blue is to the left: the relationship holds team by team, not only across the league.
+>
+> How it was made: Cleveland dot plots from outputs/press_model/teams.csv. Teams are the pressing team; whiskers are 95% intervals.
+>
+> Likely questions:
+> - Why Cleveland dot plots? Fourteen teams with values in a narrow range; dots on one aligned scale compare more precisely than bars, which would have to start at zero.
+> - Is Gotham better at pressing or pressing in easier spots? We can't separate those yet.
+
+## 7. Limits, next steps and AI use
+
+- Danger is distance to goal only; SkillCorner's xthreat exists only for passing options.
+- Success is strict: a forced backward pass counts as unsuccessful.
+- Correlation, not causation: bad situations and bad presses go together.
+- We used Claude (Anthropic) to brainstorm and revise our proposal, write and debug the Python for the model and checks, make the figures, and draft these slides.
+- We chose the question and the data, decided to keep 1-to-1 matching over min-cost flow, checked the numbers and can explain every graph.
+
+**Speaker notes**
+
+> SPEAKER 3, about 20 seconds.
+> Say: Three honest limits. Danger is only distance to goal. Success is strict, so a press that forces the ball backwards still counts as unsuccessful. And these are correlations. The required AI statement is on the right.
 >
 > DRAFT AI STATEMENT: edit it so it matches exactly what your group did before you submit. The rubric requires it on the final slide.
 >
 > Likely questions:
-> - What didn't work? Predicting press success better with the flow model than with matching: they tie.
-> - Why A-League if the project is NWSL? Same file format and code; the NWSL run is one command and its numbers replace these.
+> - What didn't work? Min-cost flow with double teams and cover shadows: it didn't predict better than matching, so we dropped it.

@@ -7,7 +7,9 @@ Validation uses only labels the matching never sees:
 Figures (outputs/press_model/):
 - press_outcomes.png   bars: how presses end, and success vs failure by free attackers at the pass
 - roc_curve.png        ROC of the logistic regression, with and without the free-attacker features
-- risk_over_time.png   free attackers and risk through the press, for presses that worked vs failed
+- risk_over_time.png   free attackers and risk through the press, for successful vs unsuccessful presses
+- cleveland_teams.png  Cleveland dot plots by team: success rate, and free attackers at the pass
+- cleveland_free_by_third.png  Cleveland dot plot: success rate by free attackers, within each pitch third
 """
 
 from pathlib import Path
@@ -58,7 +60,8 @@ def chain_features(frames: pd.DataFrame, chains: pd.DataFrame) -> pd.DataFrame:
     agg = agg.merge(rel.reset_index(), how="left", on=keys)
     agg["has_pass"] = agg.release_free.notna()
     agg = agg.fillna({"release_free": 0, "release_risk": 0})
-    agg = agg.merge(chains[["match_id", "chain", "defense_won", "end_type", "third"]], on=keys)
+    team = ["defending_team_name"] if "defending_team_name" in chains else []
+    agg = agg.merge(chains[["match_id", "chain", "defense_won", "end_type", "third"] + team], on=keys)
     agg["third_att"] = (agg.third == "attacking_third").astype(int)
     agg["third_mid"] = (agg.third == "middle_third").astype(int)
     agg["free_at_pass"] = pd.Categorical(
@@ -108,6 +111,26 @@ def pass_table(options: pd.DataFrame) -> pd.DataFrame:
     out.index = out.index.map({True: "free", False: "covered"})
     auc = roc_auc_score(options.targeted, -options.slack)
     return out.reset_index(names="matching says").assign(**{"AUC of slack for gets the pass": auc})
+
+
+def team_table(feats: pd.DataFrame) -> pd.DataFrame:
+    """Per defending team: success rate (with a 95% CI) and free attackers at the pass, by outcome."""
+    g = feats.groupby("defending_team_name")
+    out = g.agg(chains=("defense_won", "size"), share_successful=("defense_won", "mean"))
+    out["ci95"] = 1.96 * np.sqrt(out.share_successful * (1 - out.share_successful) / out.chains)
+    p = feats[feats.has_pass].pivot_table(index="defending_team_name", columns="defense_won",
+                                          values="release_free", aggfunc="mean")
+    out["free_at_pass_successful"], out["free_at_pass_unsuccessful"] = p[True], p[False]
+    return out.sort_values("share_successful").reset_index(names="team")
+
+
+def free_by_third(feats: pd.DataFrame) -> pd.DataFrame:
+    """Success rate by free attackers at the pass, within the middle and attacking thirds."""
+    f = feats[feats.has_pass & feats.third.isin(["middle_third", "attacking_third"])]
+    out = f.groupby(["third", "free_at_pass"], observed=True).agg(chains=("defense_won", "size"),
+                                                                  share_successful=("defense_won", "mean"))
+    out["ci95"] = 1.96 * np.sqrt(out.share_successful * (1 - out.share_successful) / out.chains)
+    return out.reset_index()
 
 
 def risk_quartiles(feats: pd.DataFrame) -> pd.DataFrame:
@@ -208,6 +231,75 @@ def fig_risk_over_time(frames: pd.DataFrame, chains: pd.DataFrame, out: Path) ->
     plt.close(fig)
 
 
+def _dot_axes(ax, n_rows: int) -> None:
+    """Cleveland dot plot styling: light horizontal guide per row, no vertical grid lines."""
+    ax.grid(axis="y", color=GRID, lw=0.8)
+    ax.grid(axis="x", visible=False)
+    ax.set_ylim(-0.7, n_rows - 0.3)
+    ax.tick_params(axis="y", length=0)
+    ax.spines[["left"]].set_visible(False)
+
+
+def fig_cleveland_teams(teams: pd.DataFrame, overall: float, out: Path) -> None:
+    y = np.arange(len(teams))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(11, 5.6), sharey=True, gridspec_kw={"wspace": 0.08})
+
+    # left: share of presses that are successful, with 95% CI, sorted
+    a.errorbar(teams.share_successful * 100, y, xerr=teams.ci95 * 100, fmt="none", ecolor="#b9b9b9", lw=1.5)
+    a.scatter(teams.share_successful * 100, y, s=64, color=WORKED, zorder=3, edgecolor="white", lw=1.5)
+    a.axvline(overall * 100, color=INK2, lw=0.8, ls="--")
+    a.text(overall * 100, -0.65, f" league {overall:.0%}", color=INK2, fontsize=8.5, va="bottom")
+    a.set_yticks(y, [f"{t}  (n={n:,})" for t, n in zip(teams.team, teams.chains)])
+    a.set(xlabel="Successful presses (%), with 95% CI")
+    a.set_title("Which teams press successfully")
+    _dot_axes(a, len(teams))
+
+    # right: free attackers at the pass, successful vs unsuccessful presses, joined per team
+    s, u = teams.free_at_pass_successful, teams.free_at_pass_unsuccessful
+    b.hlines(y, np.minimum(s, u), np.maximum(s, u), color="#c8c8c8", lw=2, zorder=1)
+    b.scatter(s, y, s=64, color=WORKED, zorder=3, edgecolor="white", lw=1.5, label=SUCCESS)
+    b.scatter(u, y, s=64, color=FAILED, zorder=3, edgecolor="white", lw=1.5, label=FAIL)
+    b.set(xlabel="Attackers left free when the pass is played (mean)")
+    b.set_title("Free attackers at the pass")
+    _dot_axes(b, len(teams))
+    b.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2)
+
+    fig.subplots_adjust(bottom=0.24)
+    fig.text(0.01, 0.01, DEFINITION + "\nTeams are the pressing (defending) team; sorted by success rate.",
+             fontsize=8.5, color=INK2, va="bottom")
+    fig.savefig(out / "cleveland_teams.png")
+    plt.close(fig)
+
+
+def fig_cleveland_free_by_third(fb: pd.DataFrame, out: Path) -> None:
+    thirds = [("middle_third", "Middle third", MID), ("attacking_third", "Attacking third", WORKED)]
+    fig, ax = plt.subplots(figsize=(7.5, 3.8))
+    y = np.arange(len(FREE_BINS))
+    for k, (third, label, color) in enumerate(thirds):
+        d = fb[fb.third == third].set_index("free_at_pass").reindex(FREE_BINS)
+        yy = y + (0.14 if k else -0.14)
+        ax.errorbar(d.share_successful * 100, yy, xerr=d.ci95 * 100, fmt="none", ecolor=color, alpha=0.35, lw=1.5)
+        ax.scatter(d.share_successful * 100, yy, s=64, color=color, zorder=3, edgecolor="white", lw=1.5,
+                   label=label)
+        for yi, v, c, n in zip(yy, d.share_successful, d.ci95, d.chains):
+            if pd.notna(v):
+                ax.text((v + c) * 100 + 0.6, yi, f"{v:.0%} (n={int(n):,})", va="center", fontsize=7.5, color=INK2)
+    ax.set_yticks(y, FREE_BINS)
+    ax.invert_yaxis()
+    ax.set(xlabel="Successful presses (%), with 95% CI",
+           ylabel="Attackers left free\nwhen the pass is played")
+    ax.set_title("Fewer free attackers, more successful presses, in both thirds")
+    _dot_axes(ax, len(FREE_BINS))
+    ax.set_ylim(len(FREE_BINS) - 0.4, -0.6)
+    ax.set_xlim(left=24, right=75)
+    ax.legend(loc="lower right", fontsize=9)
+    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.text(0.01, 0.01, "Successful press: SkillCorner's pressing_chain_end_type is regain or disruption.\n"
+             "Defensive-third presses (under 1% of chains) are left out.", fontsize=8.5, color=INK2, va="bottom")
+    fig.savefig(out / "cleveland_free_by_third.png")
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------- entry point
 
 def report(run: Path, out: Path) -> None:
@@ -229,7 +321,10 @@ def report(run: Path, out: Path) -> None:
         "outcome_by_free_attackers": outcome_by_free(feats),
         "pass_level_validation": pass_table(options),
         "risk_quartiles": risk_quartiles(feats),
+        "free_attackers_by_third": free_by_third(feats),
     }
+    if "defending_team_name" in feats:
+        tables["teams"] = team_table(feats)
     pd.set_option("display.width", 200)
     for name, df in tables.items():
         df.to_csv(out / f"{name}.csv", index=False)
@@ -237,4 +332,7 @@ def report(run: Path, out: Path) -> None:
     fig_outcomes(feats, tables["outcome_by_free_attackers"], out)
     fig_roc(feats, tables["logistic_regression_auc"], out)
     fig_risk_over_time(frames, chains, out)
+    if "teams" in tables:
+        fig_cleveland_teams(tables["teams"], chains.defense_won.mean(), out)
+    fig_cleveland_free_by_third(tables["free_attackers_by_third"], out)
     print(f"\nsaved tables and figures to {out}")
