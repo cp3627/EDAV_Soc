@@ -1,4 +1,4 @@
-"""Pressing as a flow problem: run the matching, jump and min-cost flow models on every pressing chain.
+"""Pressing as a matching problem: run Ford-Fulkerson bipartite matching on every pressing chain.
 
 Run from the repo root:
     python3 press_model.py run                 # every match in the zip -> data/press_model/*.csv.gz
@@ -18,12 +18,12 @@ from pathlib import Path
 import pandas as pd
 
 from src import press_episodes as pe
-from src import press_flow as pf
+from src import press_matching as pm
 from src import skillcorner_data as sc
 
 ROOT = Path(__file__).resolve().parent
 RUN_DIR = ROOT / "data" / "press_model"
-TABLES = ["chains", "frames", "options", "pressers"]
+TABLES = ["chains", "frames", "options"]
 
 
 def _one(args):
@@ -37,9 +37,8 @@ def _one(args):
 
 
 def run(args) -> None:
-    params = pf.Params(**{k: getattr(args, k) for k in ("tau", "radius_att", "radius_def", "v_max", "t_react",
-                                                        "press_radius", "press_closing", "press_reach", "pass_speed",
-                                                        "control_time")}, free_rule=args.free_rule)
+    fields = [k for k, v in vars(pm.Params()).items() if isinstance(v, float)]
+    params = pm.Params(**{k: getattr(args, k) for k in fields}, free_rule=args.free_rule)
     ids = sc.available_match_ids(args.competition_edition)
     if args.matches:
         ids = ids[: args.matches]
@@ -62,15 +61,15 @@ def run(args) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run", help="run the models on every pressing chain")
+    r = sub.add_parser("run", help="run the matching on every pressing chain")
     r.add_argument("--competition-edition", type=int, default=sc.DEFAULT_COMPETITION_EDITION)
     r.add_argument("--matches", type=int, help="only the first N matches")
     r.add_argument("--workers", type=int, default=4)
     r.add_argument("--out", default=str(RUN_DIR))
-    for name, value in vars(pf.Params()).items():
-        if isinstance(value, float) and name not in ("double_min_danger", "cover_reward", "double_reward"):
+    for name, value in vars(pm.Params()).items():
+        if isinstance(value, float):
             r.add_argument(f"--{name.replace('_', '-')}", type=float, default=value)
-    r.add_argument("--free-rule", choices=["ball", "tau"], default=pf.Params().free_rule)
+    r.add_argument("--free-rule", choices=["ball", "tau"], default=pm.Params().free_rule)
     rep = sub.add_parser("report", help="tables and figures from a run")
     rep.add_argument("--run", default=str(RUN_DIR))
     rep.add_argument("--out", default=str(ROOT / "outputs" / "press_model"))
@@ -80,24 +79,6 @@ def main() -> None:
     else:
         from src import press_report
         press_report.report(Path(args.run), Path(args.out))
-        draw_slide_figures(Path(args.run), Path(args.out))
-
-
-def draw_slide_figures(run_dir: Path, out: Path) -> None:
-    """The flow network diagram and the three-model example frame (reads tracking from the data zip)."""
-    from src import press_plot as pp
-    pp.draw_network(out / "flow_network.png")
-    try:
-        ex = pp.pick_example(run_dir)
-        chains = pd.read_csv(run_dir / "chains.csv.gz")
-        team = chains[(chains.match_id == ex.match_id) & (chains.chain == ex.chain)].defending_team.iloc[0]
-        titles = {"matching": "1-to-1 matching", "flow": "Flow: double teams",
-                  "flow_shadow": "Flow: double teams + shadows"}
-        pp.draw_frame(int(ex.match_id), int(ex.frame), int(team), out / "example_frame.png",
-                      models=("matching", "flow", "flow_shadow"), titles=titles)
-        print(f"example frame: match {ex.match_id}, frame {ex.frame} -> {out / 'example_frame.png'}")
-    except (IndexError, FileNotFoundError, sc.DataUnavailable, sc.DataMissing) as e:
-        print(f"skipped the example frame ({type(e).__name__}: {e})")
 
 
 if __name__ == "__main__":

@@ -1,29 +1,24 @@
-# Press model: matching vs min-cost flow
+# Press model: 1-to-1 bipartite matching
 
-Baseline for "Pressing as a Matching Problem", following Dr. D's suggestion to move from 1-to-1 bipartite
-matching to min-cost flow so that two defenders can press the same player (double teams).
+For every frame of every pressing chain, we match defenders near the ball to attackers they can reach in time.
+An attacker no matched defender reaches is **free**. We then ask whether the free attackers predict whether
+the press works.
+
+Min-cost flow with double teams and cover shadows did no better than 1-to-1 matching on the A-League data:
+chain-level AUC was within 0.01 across six settings. So we kept only the matching.
 
 ## Run it
 
 ```bash
-pip install -r requirements.txt                   # adds ortools and scikit-learn
-python3 press_model.py run                        # NWSL zip in data/ -> data/press_model/*.csv.gz (~2-5 min)
+pip install -r requirements.txt
+python3 press_model.py run                        # NWSL zip in data/ -> data/press_model/*.csv.gz (~2 min)
 python3 press_model.py report                     # tables + figures -> outputs/press_model/
 ```
 
-`report` writes `outputs/press_model/slide_numbers.csv`: every number on the slides, labelled by slide, so a new
-run (NWSL) can be copied into the deck. The graph behind each takeaway:
+`run` uses 4 processes; change this with `--workers`. Every model setting is a flag on `run` (see
+`python3 press_model.py run -h`), for example `--control-time 1.0` or `--free-rule tau --tau 1.5`.
 
-| Slide | Graph | Table |
-| --- | --- | --- |
-| Takeaway 1 | `example_frame.png` (one frame, three models; `src/press_plot.py`) | `summary.csv` (45% of chains with 2+ defenders on one attacker) |
-| Takeaway 2 | bars: share of passing options passed to, by model agreement | `disagreement_flow_shadow.csv` |
-| Takeaway 3 | bars: press success by quarter of risk | `risk_quartiles.csv` (also `risk_quartiles.png`) |
-
-No GPU is used: each frame is a graph with about 5-8 players a side, which OR-Tools solves in well under a
-millisecond. `run` uses 4 processes; change with `--workers`.
-
-To use SkillCorner's public A-League data instead (what the first results below come from):
+To use SkillCorner's public A-League data instead:
 
 ```bash
 git clone https://github.com/SkillCorner/opendata ../opendata && (cd ../opendata && git lfs pull)
@@ -32,56 +27,69 @@ EDAV_SOC_DATA_ZIP=data/skillcorner_opendata.zip python3 press_model.py run --com
 python3 press_model.py report
 ```
 
-Every model setting is a flag on `run` (see `python3 press_model.py run -h`), for example
-`--control-time 1.0`, `--free-rule tau --tau 1.5`, `--press-radius 3`.
-
 ## Files
 
 | File | What it does |
 | --- | --- |
-| `src/press_flow.py` | Time to intercept, the "free" rule, pressing detection, cover shadows, and the flow network for every model |
+| `src/press_matching.py` | Time to intercept, the "free" rule, danger, and the matching solver |
 | `src/press_tracking.py` | Streams only the tracking frames a run needs and adds smoothed velocities |
-| `src/press_episodes.py` | Pressing chains -> per-frame graphs -> per-frame, per-option and per-presser tables |
-| `src/press_report.py` | Validation tables and charts |
-| `src/press_plot.py` | Pitch picture of one frame under several models, and the network diagram |
+| `src/press_episodes.py` | Pressing chains -> per-frame graphs -> per-chain, per-frame and per-passing-option tables |
+| `src/press_report.py` | Logistic regression, validation tables and the three figures |
 | `press_model.py` | Command line: `run` and `report` |
 | `scripts/build_opendata_zip.py` | Packs SkillCorner's open data into our zip layout |
 
-`src/skillcorner_data.py` changed in one line: the env var `EDAV_SOC_DATA_ZIP` can point it at another zip.
+## The model
 
-## The models
+Each frame is a flow network with every capacity 1, solved with OR-Tools' min-cost flow solver:
 
-Every model is the same min-cost flow network per frame: source -> defender (supply 1) -> attacker (cost = time
-to intercept, only if they can arrive in time) -> sink (reward for covering, x (1 + danger)), plus a
-"stay in shape" node at cost 0.
+    source -> defender -> attacker -> sink        (defender -> attacker only if they arrive in time)
+                    \-> stay in shape (cost 0) -/
 
-| Model | What changes |
-| --- | --- |
-| `matching` | Every capacity 1. This is the proposal's bipartite matching. |
-| `jump` | Matching, with the closest presser forced onto the carrier (the proposal's jump check). |
-| `flow` | Every defender who is pressing is forced onto the carrier, which can take 2+ (double team). |
-| `flow_shadow` | `flow`, plus each presser gets a second unit that can only cover an attacker standing behind them in the carrier's passing line (cover shadow, within 15 degrees). |
-| `flow_sc` | `flow`, with SkillCorner's own on-ball engagements as the pressers instead of our tracking rule. |
-
+- **Coverage first:** covering an attacker earns a reward larger than any time to intercept, x (1 + danger).
+  So the solver covers as many attackers as it can, dangerous ones first, and then minimizes total time to
+  intercept. With capacity 1 this is a maximum bipartite matching (what Ford-Fulkerson finds), with the
+  lowest cost among them.
 - **Time to intercept:** both players keep their velocity for 0.5 s, then the defender runs straight at 7 m/s.
-- **Free:** no assigned defender arrives before a pass would: distance from the ball / 15 m/s + 0.7 s control time.
-- **Pressing:** within 4 m of the carrier, or closing at 2+ m/s from within 8 m (best F1 against SkillCorner's
-  engagements on the A-League data: precision 0.52, recall 0.80).
-- **Danger:** 1 within 6 m of goal, halving every 24 m. A placeholder for expected threat.
+- **Free:** no matched defender arrives before a pass would (distance from the ball / 15 m/s + 0.7 s control time).
+- **Danger:** 1 within 6 m of the centre of the goal being attacked, halving every 24 m. A placeholder for
+  expected threat.
+- **Risk:** in each frame, the summed danger of the off-ball attackers left free.
+- **Graph:** attackers within 25 m of the ball (plus the carrier) and outfield defenders within 30 m.
 - **Episodes:** SkillCorner pressing chains, from 1 s before the first engagement to 2 s after the last.
 
-## First results (A-League 2024/25, 20 matches, 1,567 pressing chains)
+## What counts as a successful press
 
-- 45% of chains have two defenders engaging the same attacker at once (SkillCorner's flag), so double teams
-  are common.
-- Predicting whether a chain ends in a regain or disruption (logistic regression, cross-validated by match):
-  context alone 0.54 AUC; context + coverage/risk 0.61-0.62 for every model. The models are within 0.01 of
-  each other across six settings, so none wins on this.
-- The models agree on 95% of passing options. Where they disagree, attackers that matching calls free but the
-  flow puts in a presser's cover shadow get the pass 23% of the time, like covered attackers (27%) and half
-  as often as attackers free in both (44%). Attackers freed only by a double team are not passed to more
-  often (23%), though passes to them are completed a bit more (91% vs 88%).
-- Pass by pass, the nearest defender's arrival time predicts SkillCorner's pass difficulty and reception
-  slightly better (AUC 0.81) than any assignment (0.77-0.79).
-- Our pressing rule flags 2+ pressers in 18% of press frames; SkillCorner shows 7%. Tuning it on the NWSL data
-  is the first thing to try.
+We take success straight from SkillCorner; our model never decides it. Each pressing chain carries
+SkillCorner's `pressing_chain_end_type` (`defense_won` in `src/press_episodes.py`):
+
+| `pressing_chain_end_type` | SkillCorner's meaning | Our label | NWSL chains |
+| --- | --- | --- | --- |
+| `regain` | The pressing team wins the ball | Successful press | 3,714 (32%) |
+| `disruption` | The attack's possession is broken up without a clean regain | Successful press | 859 (7%) |
+| empty | The attacking team kept the ball without interruption | Unsuccessful press | 7,093 (61%) |
+
+A forced backward pass alone does not count as success: if the attack keeps the ball, the press is
+unsuccessful. Every figure states this definition in its caption.
+
+## Figures (`outputs/press_model/`)
+
+| Figure | Shows | Table |
+| --- | --- | --- |
+| `press_outcomes.png` | Bars: how presses end, and the share that are successful by number of free attackers when the pass is played | `outcome_by_free_attackers.csv` |
+| `roc_curve.png` | ROC of a logistic regression predicting a successful press: context only, free attackers only, both | `logistic_regression_auc.csv`, `logistic_regression_coefficients.csv` |
+| `risk_over_time.png` | Free attackers and risk through the press, for successful vs unsuccessful presses (95% CI) | — |
+
+Also: `summary.csv`, `pass_level_validation.csv` (free vs covered passing options), `risk_quartiles.csv`.
+
+## Results (NWSL 2025, 161 matches, 11,666 pressing chains)
+
+- 39% of presses are successful: 32% end in a regain, 7% in a disruption.
+- Fewer free attackers when the pass is played means more successful presses: 50% work with none free,
+  45% with 1, 38% with 2, 32% with 3 or more.
+- Logistic regression, 5-fold cross-validation grouped by match: context alone (attackers and defenders near
+  the ball, pitch third) reaches 0.57 AUC. The free-attacker features alone reach 0.60, and both together 0.61.
+- Unsuccessful presses leave more dangerous attackers free from before the first engagement, and the gap widens
+  over the next 3 s.
+- Passing options the matching calls free get the pass 41% of the time, against 27% for covered ones. Passes
+  to them have a mean expected completion of 0.94 (0.81 for covered ones), and only 2% are SkillCorner
+  "difficult pass targets" (20% for covered ones).

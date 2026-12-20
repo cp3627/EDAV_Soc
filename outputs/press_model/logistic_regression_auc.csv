@@ -1,0 +1,4 @@
+features,chains,n features,CV AUC
+Context only,11666,4,0.573746938190124
+Free attackers only,11666,5,0.602841958893633
+Context + free attackers,11666,9,0.6138952886996414
