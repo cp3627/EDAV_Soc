@@ -13,8 +13,10 @@ this is a maximum bipartite matching (what Ford-Fulkerson finds) with the lowest
 A-League data it did as well as min-cost flow with double teams and cover shadows, so we kept the simpler
 model.
 
-An attacker is free when no matched defender reaches them in time. "In time" means before a pass from the
-ball could arrive and be controlled (``time_limit``), or a fixed ``tau``.
+An attacker is free when no matched defender reaches them in time. By default "in time" means within
+``tau`` = 1.5 s, the same for every attacker: after a 0.5 s reaction, one second of running at 7 m/s, so
+roughly 7 m. ``free_rule="ball"`` instead allows the time a pass from the ball would take to arrive and be
+controlled (``time_limit``).
 """
 
 from dataclasses import dataclass
@@ -31,7 +33,7 @@ class Params:
     v_max: float = 7.0           # m/s, the same for every defender
     t_react: float = 0.5         # s, players keep their current velocity for this long
     tau: float = 1.5             # s, free_rule "tau": covered if their defender can reach them this fast
-    free_rule: str = "ball"      # "ball": covered if their defender arrives before a pass would (see time_limit)
+    free_rule: str = "tau"       # "tau" (default) or "ball": covered if their defender arrives before a pass would
     pass_speed: float = 15.0     # m/s, average speed of a ground pass
     control_time: float = 0.7    # s, time a receiver needs to control the ball, which a defender can use
     cover_reward: float = 100.0  # s; > any TTI, so coverage comes first

@@ -16,7 +16,7 @@ python3 press_model.py report                     # tables + figures -> outputs/
 ```
 
 `run` uses 4 processes; change this with `--workers`. Every model setting is a flag on `run` (see
-`python3 press_model.py run -h`), for example `--control-time 1.0` or `--free-rule tau --tau 1.5`.
+`python3 press_model.py run -h`), for example `--tau 2.0`, or `--free-rule ball` to give attackers further from the ball more time.
 
 To use SkillCorner's public A-League data instead:
 
@@ -42,7 +42,7 @@ python3 press_model.py report
 
 Each frame is a flow network with every capacity 1, solved with OR-Tools' min-cost flow solver:
 
-    source -> defender -> attacker -> sink        (defender -> attacker only if they arrive in time)
+    source -> defender -> attacker -> sink        (defender -> attacker only if she arrives within 1.5 s)
                     \-> stay in shape (cost 0) -/
 
 - **Coverage first:** covering an attacker earns a reward larger than any time to intercept, x (1 + danger).
@@ -50,7 +50,9 @@ Each frame is a flow network with every capacity 1, solved with OR-Tools' min-co
   intercept. With capacity 1 this is a maximum bipartite matching (what Ford-Fulkerson finds), with the
   lowest cost among them.
 - **Time to intercept:** both players keep their velocity for 0.5 s, then the defender runs straight at 7 m/s.
-- **Free:** no matched defender arrives before a pass would (distance from the ball / 15 m/s + 0.7 s control time).
+- **Free:** no matched defender reaches the attacker within 1.5 s (0.5 s reaction + 1 s running: roughly 7 m).
+  The older rule, `--free-rule ball`, allows the time a pass would take instead (distance from the ball /
+  15 m/s + 0.7 s control time); it gave nearly the same results.
 - **Danger:** 1 within 6 m of the centre of the goal being attacked, halving every 24 m. A placeholder for
   expected threat.
 - **Risk:** in each frame, the summed danger of the off-ball attackers left free.
@@ -87,14 +89,14 @@ Also: `summary.csv`, `pass_level_validation.csv` (free vs covered passing option
 
 - 39% of presses are successful: 32% end in a regain, 7% in a disruption.
 - Fewer free attackers when the pass is played means more successful presses: 50% work with none free,
-  45% with 1, 38% with 2, 32% with 3 or more.
+  48% with 1, 39% with 2, 33% with 3 or more.
 - Logistic regression, 5-fold cross-validation grouped by match: context alone (attackers and defenders near
   the ball, pitch third) reaches 0.57 AUC. The free-attacker features alone reach 0.60, and both together 0.61.
 - Unsuccessful presses leave more dangerous attackers free from before the first engagement, and the gap widens
   over the next 3 s.
-- The drop holds within each third: 59% to 37% in the attacking third, 46% to 28% in the middle third.
+- The drop holds within each third: 60% to 38% in the attacking third, 45% to 30% in the middle third.
 - Gotham's presses are the most successful (45%, the only team clear of the league's 39%). For all 14 teams,
   successful presses had fewer attackers free when the pass was played.
-- Passing options the matching calls free get the pass 41% of the time, against 27% for covered ones. Passes
-  to them have a mean expected completion of 0.94 (0.81 for covered ones), and only 2% are SkillCorner
-  "difficult pass targets" (20% for covered ones).
+- Passing options the matching calls free get the pass 39% of the time, against 28% for covered ones. Passes
+  to them have a mean expected completion of 0.94 (0.80 for covered ones), and only 3% are SkillCorner
+  "difficult pass targets" (21% for covered ones).
