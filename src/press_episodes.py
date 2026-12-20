@@ -5,12 +5,9 @@ A pressing episode is one SkillCorner pressing chain (engagements with ``pressin
 
 Outputs for one match (pandas DataFrames):
 - chains:   one row per chain with its outcome
-- frames:   one row per (chain, frame) with free attackers, coverage and risk
-- options:  one row per SkillCorner passing option: whether our matching calls that attacker free at the
-            moment the option starts, next to SkillCorner's xpass_completion, targeted and received
+- frames:   one row per (chain, frame) with free attackers and risk
 """
 
-from collections import defaultdict
 from types import SimpleNamespace
 
 import numpy as np
@@ -83,10 +80,9 @@ def build_graph(fr, team_of, goalkeepers, goal_x, defending: int, params: pm.Par
     carrier = int(np.flatnonzero(att == carrier_g)[0])
     gx = goal_x(attacking_team, fr.period)
     return SimpleNamespace(
-        att=att, dfn=dfn, carrier=carrier, attacking_team=attacking_team,
+        att=att, dfn=dfn, carrier=carrier,
         tti=pm.time_to_intercept(fr.xy[dfn], v[dfn], fr.xy[att], v[att], params),
         w=pm.danger(fr.xy[att], gx),
-        limit=pm.time_limit(fr.xy[att], fr.ball, carrier, params),
     )
 
 
@@ -96,7 +92,8 @@ def run_match(match_id: int, params: pm.Params = pm.Params()):
     team_of, goalkeepers, goal_x = team_setup(info)
     chains = chain_table(events)
     chains.insert(0, "match_id", match_id)
-    names = {t["id"]: t["name"].removesuffix(", Women").replace(" Fc", " FC") for t in (info["home_team"], info["away_team"])}
+    names = {t["id"]: t["name"].removesuffix(", Women").replace(" Fc", " FC")
+             for t in (info["home_team"], info["away_team"])}
     chains.insert(2, "defending_team_name", chains.defending_team.map(names))
 
     windows = {r.chain: range(int(r.first_frame) - PRE, int(r.last_frame) + POST + 1) for r in chains.itertuples()}
@@ -105,13 +102,7 @@ def run_match(match_id: int, params: pm.Params = pm.Params()):
     pp = events[(events.event_type == "player_possession") & (events.end_type == "pass")]
     release_frames = set(pp.frame_end.dropna().astype(int))  # the carrier releases a pass
 
-    # SkillCorner passing options by frame
-    po = events[(events.event_type == "passing_option") & events.xpass_completion.notna()]
-    options_at = defaultdict(list)
-    for r in po.itertuples():
-        options_at[int(r.frame_start)].append(r)
-
-    frame_rows, option_rows = [], []
+    frame_rows = []
     for ch in chains.itertuples():
         for f in windows[ch.chain]:
             fr = frames.get(f)
@@ -120,31 +111,15 @@ def run_match(match_id: int, params: pm.Params = pm.Params()):
             g = build_graph(fr, team_of, goalkeepers, goal_x, ch.defending_team, params)
             if g is None:
                 continue
-            sol = pm.solve(g.tti, g.w, g.limit, params)
-            free = ~sol.covered
-            free_off_ball = free.copy()
+            sol = pm.solve(g.tti, g.w, params)
+            free_off_ball = ~sol.covered
             free_off_ball[g.carrier] = False
             frame_rows.append(dict(
                 match_id=match_id, chain=ch.chain, frame=f,
                 t=(f - ch.first_frame) / pt.FPS, release=f in release_frames,
                 n_att=len(g.att), n_def=len(g.dfn),
                 n_free=int(free_off_ball.sum()),
-                coverage=1 - free_off_ball.sum() / max(len(g.att) - 1, 1),
                 risk=float(g.w[free_off_ball].sum()),
-                carrier_covered=bool(sol.covered[g.carrier]),
-                detected_share=float(fr.detected[np.r_[g.att, g.dfn]].mean()),
             ))
-            pos = {int(fr.ids[k]): j for j, k in enumerate(g.att)}
-            for o in options_at.get(f, []):
-                j = pos.get(int(o.player_id))
-                if j is None or j == g.carrier or o.team_id != g.attacking_team:
-                    continue
-                option_rows.append(dict(
-                    match_id=match_id, chain=ch.chain, frame=f, player_id=int(o.player_id),
-                    free=bool(free[j]), slack=float(max(sol.slack[j], -10.0)), danger=float(g.w[j]),
-                    xpass_completion=float(o.xpass_completion),
-                    difficult_pass_target=bool(o.difficult_pass_target),
-                    targeted=bool(o.targeted), received=bool(o.received),
-                ))
 
-    return chains, pd.DataFrame(frame_rows), pd.DataFrame(option_rows)
+    return chains, pd.DataFrame(frame_rows)

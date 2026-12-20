@@ -46,8 +46,6 @@ There are 385,005 dynamic events across the 89 downloaded matches:
 | On-ball engagements (pressing) |  73,844 |
 | Off-ball runs                  |  33,762 |
 
-![Dynamic events by type](figures/event_types.png)
-
 Pressure clearly matters for the attacking team. Pass completion falls steadily as pressure on the passer
 increases:
 
@@ -58,8 +56,6 @@ increases:
 | Medium             | 15,638 |      78.4% |
 | High               | 10,992 |      72.5% |
 | Very high          |  1,667 |      65.4% |
-
-![Pass completion by pressure on the passer](figures/completion_by_pressure.png)
 
 However, a press seldom wins the ball straight away. Here is how the pressed player's possession ends,
 by engagement type:
@@ -165,37 +161,21 @@ frames. On average 2.0 near-ball attackers are free in each frame. The code is `
 matching leaves free when the pass is played, the more often the press is successful: 50% with none
 free, 48% with one, 39% with two and 33% with three or more.
 
-![How presses end, and success by free attackers](outputs/press_model/press_outcomes.png)
+![More free attackers, fewer successful presses](outputs/press_model/success_by_free_attackers.png)
 
-The pattern holds within each pitch third, so it isn't just where the press happens. In the attacking
-third, success falls from 60% with no free attacker to 38% with three or more; in the middle third,
-from 45% to 30%.
-
-![Success by free attackers within each third](outputs/press_model/cleveland_free_by_third.png)
-
-**The free-attacker field predicts press success.** In the cross-validated logistic regression, context
-alone reaches an AUC of 0.57. The free-attacker features alone reach 0.60, and both together 0.61. This
-is a real gain over context, but a modest one: a press's outcome depends on much more than who is free.
-
-![ROC curve of the logistic regression](outputs/press_model/roc_curve.png)
-
-**Unsuccessful presses leave more dangerous attackers free from the start.** Risk is already higher
-before the first engagement of presses that end up unsuccessful. Free attackers fall as the press
-unfolds in both groups, but they fall further in successful presses, and the gap widens over the
-first 3 s.
-
-![Free attackers and risk over time](outputs/press_model/risk_over_time.png)
-
-**Teams.** Gotham's presses are the most successful (45%), and its 95% interval is the only one entirely
-above the league's 39%; the other 13 teams range from 36% to 41%. For every team, successful presses had
-fewer attackers free when the pass was played than unsuccessful ones.
+**Every team succeeds more when fewer attackers are left free.** Gotham's presses are the most
+successful (45%), and its 95% interval is the only one entirely above the league's 39%; the other 13
+teams range from 36% to 41%. For every team, successful presses had fewer attackers free when the pass
+was played than unsuccessful ones.
 
 ![Team success and free attackers at the pass](outputs/press_model/cleveland_teams.png)
 
-**Validation against SkillCorner's passing options.** These labels never enter the model.
-- Attackers the matching calls free get the pass 39% of the time, against 28% for covered attackers.
-- Passes to free attackers have a mean expected completion of 0.94, against 0.80 for covered ones.
-- Only 3% of free attackers are SkillCorner "difficult pass targets", against 21% of covered ones.
+**The free-attacker field predicts press success.** In the cross-validated logistic regression, context
+alone (players near the ball, pitch third) reaches an AUC of 0.57. The free-attacker features alone reach
+0.60, and both together 0.61. This is a real gain over context, but a modest one: a press's outcome
+depends on much more than who is free.
+
+![ROC curve of the logistic regression](outputs/press_model/roc_curve.png)
 
 ## 5. Limits
 

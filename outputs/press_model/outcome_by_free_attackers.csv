@@ -1,4 +1,4 @@
-free_at_pass,chains,worked,failed,share_worked
+free_at_pass,chains,successful,unsuccessful,share_successful
 0,381,190,191,0.49868766404199477
 1,1764,842,922,0.47732426303854875
 2,6146,2412,3734,0.3924503742271396

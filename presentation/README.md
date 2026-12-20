@@ -1,6 +1,6 @@
 # Presentation: Pressing as a matching problem
 
-Draft for the EDAV final presentation (Mon Dec 21): 7 slides, 5 minutes. The slides themselves live in a Claude deck; a PDF export goes in this folder. This page has each slide's text, its graph and the speaker notes, so the group can read and rehearse.
+Draft for the EDAV final presentation (Mon Dec 21): 6 slides, 5 minutes. The slides themselves live in a Claude deck; a PDF export goes in this folder. This page has each slide's text, its graph and the speaker notes, so the group can read and rehearse.
 
 Numbers come from the 2025 NWSL season (161 matches, 11,666 pressing chains). After running `python3 press_model.py report`, every number on the slides is in the CSVs in `outputs/press_model/`; the notes name the file for each slide.
 
@@ -18,12 +18,14 @@ Numbers come from the 2025 NWSL season (161 matches, 11,666 pressing chains). Af
 
 > SPEAKER 1, about 40 seconds.
 > Say: Pressing is when a team chases the ball high up the pitch to win it back. When one defender jumps to press, the others have to cover behind them. If they don't, the attacker passes to whoever is left free. SkillCorner labels who pressed and how the press ended, but not whether it left someone free. That's what we measure.
-> Data: SkillCorner broadcast tracking of the 2025 NWSL season, x and y of all 22 players and the ball 10 times a second, plus their "dynamic events" that label pressing. A press here is one of SkillCorner's pressing chains: two or more presses in a row within 4 seconds. 39% of them are successful; slide 3 says exactly what that means.
+> Data: SkillCorner broadcast tracking of the 2025 NWSL season, x and y of all 22 players and the ball 10 times a second, plus their "dynamic events" that label pressing. A press here is one of SkillCorner's pressing chains: two or more presses in a row within 4 seconds.
+> Success comes straight from SkillCorner: a chain that ends in a regain, where the pressing team wins the ball, or a disruption, where the attack's possession is broken up, is a successful press. If the attack keeps the ball, it's unsuccessful. 39% are successful.
 >
 > Numbers: outputs/press_model/summary.csv.
 >
 > Likely questions:
 > - Why pressing chains and not single presses? A single press can't leave a teammate's attacker free; a team press can.
+> - Is a forced backward pass a success? Not here: if the attack keeps the ball, the press is unsuccessful. That's SkillCorner's definition and it's strict.
 > - Why 161 and not 189 matches? 28 matches have no dynamic events in our download (SkillCorner server errors), so there are no labelled presses to analyze.
 
 ## 2. Every frame, match each defender to an attacker she can reach within 1.5 seconds
@@ -31,7 +33,7 @@ Numbers come from the 2025 NWSL season (161 matches, 11,666 pressing chains). Af
 - Defenders within 30 m of the ball · attackers within 25 m
 - A defender can cover an attacker if she can get to her within 1.5 s (about 7 m)
 - 1-to-1 bipartite matching: cover as many attackers as possible, most dangerous first, least running
-- Free = no matched defender gets there within 1.5 s
+- Free = no defender matched to her
 - Danger: 1 near goal, halving every 24 m · Risk = summed danger of the free attackers
 
 **Speaker notes**
@@ -48,41 +50,41 @@ Numbers come from the 2025 NWSL season (161 matches, 11,666 pressing chains). Af
 > - Why not SkillCorner's xthreat for danger? It only exists for attackers listed as passing options, not for every attacker in every frame.
 > - Messy data: positions off camera are extrapolated by SkillCorner, so we only use players within 25 to 30 m of the ball, where 80 to 87% are camera-detected.
 
-## 3. The more attackers left free at the pass, the less often the press succeeds
+## 3. More free attackers, fewer successful presses
 
-![outcomes](../outputs/press_model/press_outcomes.png)
+![bars](../outputs/press_model/success_by_free_attackers.png)
 
-- Takeaway 1 · Successful press = SkillCorner's chain ends in a regain or a disruption
-- Successful presses, by attackers left free when the pass is played
+- Takeaway 1 · Successful presses, by attackers left free when the pass is played
 - 0 free: 50% · 1 free: 48% · 2 free: 39% · 3+ free: 33%
 
 **Speaker notes**
 
 > SPEAKER 2, about 50 seconds.
-> Say: First, what counts as success. We don't decide it; SkillCorner does. Every pressing chain ends in a regain, where the pressing team wins the ball, a disruption, where the attack's possession is broken up, or nothing, where the attack keeps the ball. Regain or disruption is a successful press: 39% of them, on the left. On the right, we look at the moment the pass is played. With no attacker free, half of presses succeed. With three or more free, under a third do.
+> Say: We look at the moment the ball carrier plays a pass and count the attackers our matching leaves free. Each bar splits those presses into successful, blue, and unsuccessful, orange. With no attacker free, half of presses succeed. With three or more free, only a third do. The more attackers a press leaves free, the less often it wins the ball back or breaks up the attack.
 >
-> How it was made: left, counts of pressing_chain_end_type; right, 100% stacked bars from outputs/press_model/outcome_by_free_attackers.csv. Free attackers at the pass = mean number free in the frames where the carrier releases a pass, rounded.
+> How it was made: 100% stacked bars from outputs/press_model/outcome_by_free_attackers.csv. Free attackers at the pass = mean number free in the frames where the carrier releases a pass, rounded. Bars, because there are four groups each split into two outcomes; n is under each bar.
 >
 > Likely questions:
-> - Is a forced backward pass a success? Not here: if the attack keeps the ball, the press is unsuccessful. That's SkillCorner's definition and it's strict.
-> - Isn't this just pitch location? No: backup slide, cleveland_free_by_third.png. The same drop happens inside the attacking third (60% to 38%) and inside the middle third (45% to 30%).
+> - Isn't this just pitch location? The logistic regression on slide 5 includes the pitch third, and the free-attacker features still add to it.
+> - Why so few presses with 0 free? Near the ball there are usually more attackers than defenders who can reach them in 1.5 s.
 
-## 4. Unsuccessful presses leave more dangerous attackers free from the start
+## 4. Every team succeeds more when fewer attackers are left free
 
-![over time](../outputs/press_model/risk_over_time.png)
+![teams](../outputs/press_model/cleveland_teams.png)
 
-- Takeaway 2 · Risk is higher before the press even starts, and the gap grows
-- Free attackers fall in every press; they fall further in successful ones
+- Takeaway 2 · Gotham presses best: 45% successful; the rest range from 36% to 41% (league 39%)
+- For all 14 teams, successful presses had fewer attackers free at the pass
 
 **Speaker notes**
 
-> SPEAKER 2, about 40 seconds.
-> Say: Here is the average press over time, starting one second before the first engagement. On the left, the number of free attackers: both groups start at about 2.4, and as the press unfolds they fall further in the presses that succeed. On the right, risk, which weights each free attacker by how close they are to goal. Unsuccessful presses already leave more dangerous attackers free before anyone engages, and they never close the gap.
+> SPEAKER 2, about 45 seconds.
+> Say: Two Cleveland dot plots by team, sorted by success. On the left, Gotham stands out at 45%, the only team whose interval is clear of the league average. On the right, the free attackers at the pass for each team's successful presses, blue, and unsuccessful ones, orange. For every team blue is to the left: the relationship holds team by team, not only across the league.
 >
-> How it was made: outputs/press_model/frames.csv.gz averaged per chain, then per half-second; bands are 95% confidence intervals.
+> How it was made: Cleveland dot plots from outputs/press_model/teams.csv. Teams are the pressing team; whiskers are 95% intervals.
 >
 > Likely questions:
-> - Why is risk different before the press starts? Where the attackers already stand matters: a press that starts with a dangerous attacker free is harder to win.
+> - Why Cleveland dot plots? Fourteen teams with values in a narrow range; dots on one aligned scale compare more precisely than bars, which would have to start at zero.
+> - Is Gotham better at pressing or pressing in easier spots? We can't separate those yet.
 
 ## 5. The free-attacker field predicts which presses succeed
 
@@ -95,35 +97,16 @@ Numbers come from the 2025 NWSL season (161 matches, 11,666 pressing chains). Af
 
 **Speaker notes**
 
-> SPEAKER 3, about 45 seconds.
+> SPEAKER 3, about 50 seconds.
 > Say: Can our free-attacker field predict a successful press? We fit a logistic regression with five-fold cross-validation, where each fold holds out whole matches. Context alone, how many players are near the ball and which third we're in, gets an AUC of 0.57. Our free-attacker measures alone do better, 0.60, and together 0.61. A real gain, but modest: who's free is one part of whether a press works.
 >
-> How it was made: outputs/press_model/logistic_regression_auc.csv. Free-attacker features: mean free attackers and mean and max risk over the press, plus free attackers and risk at the passes.
->
-> Validation if asked: SkillCorner's passing options never enter the model. Attackers we call free get the pass 39% of the time, covered ones 28%. Passes to free attackers have expected completion 0.94 vs 0.80, and only 3% are SkillCorner "difficult pass targets" vs 21% (outputs/press_model/pass_level_validation.csv).
+> How it was made: outputs/press_model/logistic_regression_auc.csv. Free-attacker features: mean free attackers and mean and max risk over the press, plus free attackers and risk at the passes. Each curve uses out-of-fold predictions only.
 >
 > Likely questions:
 > - Is 0.61 good? For a yes-or-no outcome decided by many things after the pass, it's a meaningful but modest signal; the point is that it beats context alone.
+> - Why group the folds by match? Presses in the same match share teams and conditions; mixing them would flatter the model.
 
-## 6. Every team succeeds more when fewer attackers are left free
-
-![teams](../outputs/press_model/cleveland_teams.png)
-
-- Gotham presses best: 45% successful; the rest range from 36% to 41% (league 39%)
-- For all 14 teams, successful presses had fewer attackers free at the pass
-
-**Speaker notes**
-
-> SPEAKER 3, about 40 seconds.
-> Say: Two Cleveland dot plots by team, sorted by success. On the left, Gotham stands out at 45%, the only team whose interval is clear of the league average. On the right, the free attackers at the pass for each team's successful presses, blue, and unsuccessful ones, orange. For every team blue is to the left: the relationship holds team by team, not only across the league.
->
-> How it was made: Cleveland dot plots from outputs/press_model/teams.csv. Teams are the pressing team; whiskers are 95% intervals.
->
-> Likely questions:
-> - Why Cleveland dot plots? Fourteen teams with values in a narrow range; dots on one aligned scale compare more precisely than bars, which would have to start at zero.
-> - Is Gotham better at pressing or pressing in easier spots? We can't separate those yet.
-
-## 7. Limits, next steps and AI use
+## 6. Limits, next steps and AI use
 
 - Danger is distance to goal only; SkillCorner's xthreat exists only for passing options.
 - Success is strict: a forced backward pass counts as unsuccessful.
@@ -133,7 +116,7 @@ Numbers come from the 2025 NWSL season (161 matches, 11,666 pressing chains). Af
 
 **Speaker notes**
 
-> SPEAKER 3, about 20 seconds.
+> SPEAKER 3, about 30 seconds.
 > Say: Three honest limits. Danger is only distance to goal. Success is strict, so a press that forces the ball backwards still counts as unsuccessful. And these are correlations. The required AI statement is on the right.
 >
 > DRAFT AI STATEMENT: edit it so it matches exactly what your group did before you submit. The rubric requires it on the final slide.

@@ -18,11 +18,11 @@ Data isn't committed to this repo. Everything is in one zip file, `EDAV_Soc_skil
 
 ```bash
 pip3 install -r requirements.txt
-python3 eda.py                      # exploratory analysis -> outputs/
+python3 press_model.py run          # matching on every pressing chain -> data/press_model/
+python3 press_model.py report       # tables and figures -> outputs/press_model/
 ```
 
-The files in `outputs/` still come from the 89-match download used in the proposal. Rerun `eda.py`
-to update them.
+See `PRESS_MODEL.md` for the model and the figures.
 
 From Python (run from the repo root):
 
